@@ -4,8 +4,8 @@
 
 **Blocked by:** 03 (Resume and progress)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A cover is rendered from page one at import and stored
-- [ ] Book progress is shown on each cover
-- [ ] Removing a book (with confirmation) deletes its database rows and image files
+- [x] A cover is rendered from page one at import and stored
+- [x] Book progress is shown on each cover
+- [x] Removing a book (with confirmation) deletes its database rows and image files
