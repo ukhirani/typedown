@@ -4,9 +4,9 @@
 
 **Blocked by:** 04 (Settings screen and character rules)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Typing sounds toggle and a pack picker (at least two packs) in settings
-- [ ] Keystroke sound latency is imperceptible while typing quickly
-- [ ] Rain, café and fire soundscapes, each toggleable, with volume, looping seamlessly
-- [ ] All audio assets are bundled and licensed for use
+- [x] Typing sounds toggle and a pack picker (at least two packs) in settings
+- [x] Keystroke sound latency is imperceptible while typing quickly
+- [x] Rain, café and fire soundscapes, each toggleable, with volume, looping seamlessly
+- [x] All audio assets are bundled and licensed for use
