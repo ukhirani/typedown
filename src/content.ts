@@ -25,6 +25,7 @@ export interface ChapterSummary {
   title: string
   kind: ChapterKind
   rough: boolean
+  roughReason: string | null
 }
 
 export interface ChapterContent {
@@ -33,5 +34,6 @@ export interface ChapterContent {
   title: string
   kind: ChapterKind
   rough: boolean
+  roughReason: string | null
   nodes: Node[]
 }

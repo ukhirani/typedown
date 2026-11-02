@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { api } from './api'
+import { RoughTag } from './RoughTag'
+import { ApiKeys } from './settings/ApiKeys'
 import type { BookSummary, ChapterContent, ChapterSummary } from './content'
 import './App.css'
 
@@ -17,6 +19,7 @@ function Library({ onOpen }: { onOpen: (b: BookSummary) => void }) {
   const [books, setBooks] = useState<BookSummary[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [settings, setSettings] = useState(false)
   const refresh = () => api.listBooks().then(setBooks, (e) => setError(String(e)))
   useEffect(() => void refresh(), [])
 
@@ -39,8 +42,12 @@ function Library({ onOpen }: { onOpen: (b: BookSummary) => void }) {
     <main className="page">
       <header className="bar">
         <h1>Library</h1>
-        <button onClick={importBook} disabled={busy}>{busy ? 'Importing…' : 'Import PDF'}</button>
+        <span>
+          <button className="link" onClick={() => setSettings(!settings)}>Settings</button>{' '}
+          <button onClick={importBook} disabled={busy}>{busy ? 'Importing…' : 'Import PDF'}</button>
+        </span>
       </header>
+      {settings && <ApiKeys />}
       {error && <p className="error">{error}</p>}
       {books.length === 0 && !busy && <p className="muted">No books yet. Import a PDF to begin.</p>}
       <ul className="list">
@@ -54,7 +61,8 @@ function Library({ onOpen }: { onOpen: (b: BookSummary) => void }) {
 
 function BookView({ book, onBack, onOpen }: { book: BookSummary; onBack: () => void; onOpen: (chapterId: number) => void }) {
   const [chapters, setChapters] = useState<ChapterSummary[]>([])
-  useEffect(() => void api.listChapters(book.id).then(setChapters), [book.id])
+  const refresh = () => api.listChapters(book.id).then(setChapters)
+  useEffect(() => void refresh(), [book.id])
   return (
     <main className="page">
       <header className="bar">
@@ -63,7 +71,7 @@ function BookView({ book, onBack, onOpen }: { book: BookSummary; onBack: () => v
       </header>
       <ol className="list">
         {chapters.map((c) => (
-          <li key={c.id}><button className="link" onClick={() => onOpen(c.id)}>{c.title}</button></li>
+          <li key={c.id}><button className="link" onClick={() => onOpen(c.id)}>{c.title}</button> <RoughTag chapter={c} onRetried={refresh} /></li>
         ))}
       </ol>
     </main>
