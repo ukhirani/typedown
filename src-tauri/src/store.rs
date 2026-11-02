@@ -10,6 +10,12 @@ use crate::content::{Book, Chapter, ChapterKind, Node};
 
 pub struct Store(Mutex<Connection>);
 
+impl Store {
+  pub(crate) fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+    self.0.lock().unwrap()
+  }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BookSummary {
@@ -78,6 +84,7 @@ impl Store {
     conn
       .execute_batch("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);")
       .map_err(e)?;
+    conn.execute_batch(crate::progress::SCHEMA).map_err(e)?;
     Ok(Store(Mutex::new(conn)))
   }
 

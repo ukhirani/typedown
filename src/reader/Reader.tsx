@@ -1,15 +1,15 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react'
 import type { ChapterContent, Node } from '../content'
-import { createChapterSession, type Segment, type TypingState } from '../engine/typing'
+import { createChapterSession, type ChapterSession, type SavedState, type Segment, type TypingState } from '../engine/typing'
 import { useSettings } from '../settings/settings'
 import './reader.css'
 
 const STATUS_CLASS: Record<string, string> = { '.': 'u', c: 'c', x: 'x', a: 'a', s: 's' }
 
-/** Type-over reader: renders a chapter and feeds keystrokes to the typing engine. */
-export function Reader({ chapter }: { chapter: ChapterContent }) {
+/** Type-over reader: renders a chapter and feeds keystrokes to the typing engine, resuming from `saved`. */
+export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; saved?: SavedState; onChange?: (s: ChapterSession) => void }) {
   const { settings } = useSettings()
-  const session = useMemo(() => createChapterSession(chapter.nodes, settings), [chapter, settings])
+  const session = useMemo(() => createChapterSession(chapter.nodes, settings, saved), [chapter, settings, saved])
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const state = session.state()
 
@@ -21,10 +21,11 @@ export function Reader({ chapter }: { chapter: ChapterContent }) {
       else return
       e.preventDefault()
       rerender()
+      onChange?.(session)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [session])
+  }, [session, onChange])
 
   // Keep the caret line vertically centred; only scroll when the caret changes line.
   const lastTop = useRef<number | null>(null)

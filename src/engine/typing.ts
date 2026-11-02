@@ -28,6 +28,9 @@ export interface TypingState {
   statuses: string
   caret: number
   segments: Segment[]
+  /** Typeable characters typed (correctly or as typos), out of the chapter's total. */
+  typed: number
+  total: number
   progress: number
   complete: boolean
 }
@@ -130,7 +133,7 @@ export function createChapterSession(nodes: Node[], settings: TypingSettings = d
         if ((s[i] === STATUS_CODES.correct || s[i] === STATUS_CODES.typo) && isTypeable(target[i])) typed++
       }
       const progress = totalTypeable === 0 ? 1 : typed / totalTypeable
-      return { target, statuses: s, caret, segments, progress, complete: typed === totalTypeable }
+      return { target, statuses: s, caret, segments, typed, total: totalTypeable, progress, complete: typed === totalTypeable }
     },
     serialize() {
       return { caret, statuses: statuses.join('') }
