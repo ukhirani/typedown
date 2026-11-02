@@ -17,6 +17,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <input type="checkbox" checked={settings.caseSensitive} onChange={(e) => update({ caseSensitive: e.target.checked })} />
         Letter case matters
       </label>
+      <label className="setting">
+        <input type="checkbox" checked={settings.liveStats} onChange={(e) => update({ liveStats: e.target.checked })} />
+        Show live WPM and accuracy
+      </label>
       <section className="look">
         <h2>Look</h2>
         <label className="setting">

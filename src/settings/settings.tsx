@@ -12,9 +12,11 @@ export interface AppSettings extends AmbienceSettings {
   theme: ThemeName
   readingFont: ReadingFont
   smoothCaret: boolean
+  /** Live WPM and accuracy in the reader. */
+  liveStats: boolean
 }
 
-export const defaultAppSettings: AppSettings = { ...defaultTyping, ...defaultAmbience, theme: 'system', readingFont: 'serif', smoothCaret: true }
+export const defaultAppSettings: AppSettings = { ...defaultTyping, ...defaultAmbience, theme: 'system', readingFont: 'serif', smoothCaret: true, liveStats: false }
 
 /** Defaults overlaid with whatever was stored, so new keys pick up their default. */
 export const mergeSettings = (stored: unknown): AppSettings => ({ ...defaultAppSettings, ...(stored && typeof stored === 'object' ? stored : {}) })

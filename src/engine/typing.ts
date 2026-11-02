@@ -42,7 +42,8 @@ export interface SavedState {
 }
 
 export interface ChapterSession {
-  input(event: InputEvent): void
+  /** Returns the status a key event gave its character ('correct' or 'typo'); undefined for other events. */
+  input(event: InputEvent): CharStatus | undefined
   state(): TypingState
   serialize(): SavedState
 }
@@ -130,9 +131,11 @@ export function createChapterSession(nodes: Node[], settings: TypingSettings = d
         return
       }
       if (caret >= target.length) return
-      statuses[caret] = matches(target[caret], event.key, settings) ? STATUS_CODES.correct : STATUS_CODES.typo
+      const status = matches(target[caret], event.key, settings) ? 'correct' : 'typo'
+      statuses[caret] = STATUS_CODES[status]
       caret++
       autoFill()
+      return status
     },
     state() {
       const s = statuses.join('')

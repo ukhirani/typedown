@@ -4,6 +4,7 @@ pub mod keys;
 pub mod library;
 pub mod pipeline;
 pub mod progress;
+pub mod sessions;
 pub mod store;
 
 use std::path::{Path, PathBuf};
@@ -130,6 +131,8 @@ pub fn run() {
       progress::continue_target,
       library::list_book_progress,
       library::delete_book,
+      sessions::record_session,
+      sessions::list_sessions,
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

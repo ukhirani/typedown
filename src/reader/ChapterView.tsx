@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import type { ChapterContent } from '../content'
 import { createChapterSession, type ChapterSession, type SavedState } from '../engine/typing'
+import { createSessionTracker, END_MS, type Keystroke, type SessionStats } from '../engine/session'
+import { sessionsApi } from '../history/history'
+import { useSettings } from '../settings/settings'
 import { bookCounts, loadBookProgress, progressApi, ratio, resetChapter, saveSession, type Counts } from '../progress/progress'
 import { useFocusMode } from './focus'
 import { Reader } from './Reader'
@@ -14,6 +17,7 @@ export function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: 
   const [mine, setMine] = useState<Counts>({ typed: 0, total: 0 })
   const [others, setOthers] = useState<Counts>({ typed: 0, total: 0 })
   const [resets, setResets] = useState(0)
+  const { settings } = useSettings()
   useFocusMode()
 
   useEffect(() => {
@@ -47,6 +51,26 @@ export function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: 
     [flush],
   )
 
+  // Session: recorded when it ends by idleness or on leaving the chapter.
+  const tracker = useRef(createSessionTracker())
+  const idle = useRef<number | undefined>(undefined)
+  const [live, setLive] = useState<SessionStats | null>(null)
+  const bookId = loaded?.chapter.bookId
+  const persist = useCallback(
+    (s: SessionStats | null) => s && bookId !== undefined && sessionsApi.record(bookId, chapterId, s).catch((e) => console.error('Recording session failed', e)),
+    [bookId, chapterId],
+  )
+  useEffect(() => () => (clearTimeout(idle.current), void persist(tracker.current.end())), [persist])
+  const onKeystroke = useCallback(
+    (k: Keystroke) => {
+      persist(tracker.current.record(k))
+      setLive(tracker.current.stats())
+      clearTimeout(idle.current)
+      idle.current = window.setTimeout(() => persist(tracker.current.end()), END_MS)
+    },
+    [persist],
+  )
+
   async function reset() {
     if (!window.confirm('Reset this chapter? All typed text in it will be cleared.')) return
     clearTimeout(timer.current)
@@ -71,9 +95,11 @@ export function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: 
         {complete && <span className="muted">Complete</span>}
         <button className="link" onClick={(e) => (e.currentTarget.blur(), reset())}>Reset chapter</button>
       </div>
+      {/* Not chrome: live stats stay (faintly) visible while typing. */}
+      {settings.liveStats && live && <div className="live-stats">{Math.round(live.wpm)} wpm · {Math.round(live.accuracy * 100)}%</div>}
       <div className="reader-scroll">
         <main className="page">
-          <Reader key={resets} chapter={loaded.chapter} saved={loaded.saved} onChange={onChange} />
+          <Reader key={resets} chapter={loaded.chapter} saved={loaded.saved} onChange={onChange} onKeystroke={onKeystroke} />
         </main>
       </div>
     </>

@@ -15,7 +15,7 @@ async function shelfProgress(): Promise<Map<number, Counts>> {
   return new Map(counted)
 }
 
-export function Library({ onOpen, onSettings, onContinue }: { onOpen: (b: BookSummary) => void; onSettings: () => void; onContinue: (t: ContinueTarget) => void }) {
+export function Library({ onOpen, onSettings, onHistory, onContinue }: { onOpen: (b: BookSummary) => void; onSettings: () => void; onHistory: () => void; onContinue: (t: ContinueTarget) => void }) {
   const [books, setBooks] = useState<BookSummary[]>([])
   const [progress, setProgress] = useState<Map<number, Counts>>(new Map())
   const [coverDir, setCoverDir] = useState<string | null>(null)
@@ -57,6 +57,7 @@ export function Library({ onOpen, onSettings, onContinue }: { onOpen: (b: BookSu
       <header className="bar">
         <h1>Library</h1>
         <span className="actions">
+          <button className="link muted" onClick={onHistory}>History</button>
           <button className="link muted" onClick={onSettings}>Settings</button>
           <button onClick={importBook} disabled={busy}>{busy ? 'Importing…' : 'Import PDF'}</button>
         </span>
