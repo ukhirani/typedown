@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The app launches on Windows via Tauri with a React + TypeScript frontend
-- [ ] Importing a text-layer PDF with an outline creates a Book with one Chapter per top-level outline entry
-- [ ] Chapter content uses the content model (heading / paragraph / block / pageMarker nodes), even though only paragraphs are produced so far
-- [ ] The Library lists imported books; opening a book lists its chapters in a flat list; opening a chapter shows its text in one column
-- [ ] Books persist across app restarts (SQLite)
-- [ ] An import-pipeline test with a small fixture PDF asserts the chapter list and the text of each chapter
-- [ ] OCR and LLM client traits exist so later tickets and tests can fake them
+- [x] The app launches on Windows via Tauri with a React + TypeScript frontend
+- [x] Importing a text-layer PDF with an outline creates a Book with one Chapter per top-level outline entry
+- [x] Chapter content uses the content model (heading / paragraph / block / pageMarker nodes), even though only paragraphs are produced so far
+- [x] The Library lists imported books; opening a book lists its chapters in a flat list; opening a chapter shows its text in one column
+- [x] Books persist across app restarts (SQLite)
+- [x] An import-pipeline test with a small fixture PDF asserts the chapter list and the text of each chapter
+- [x] OCR and LLM client traits exist so later tickets and tests can fake them

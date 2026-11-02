@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 (Walking skeleton)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The typing engine is pure TypeScript with no DOM dependency, and its tests go through `createChapterSession` only
-- [ ] Non-typeable characters auto-fill as the caret reaches them (tested with `: ; _ + { } ( ) "`, dashes and maths symbols)
-- [ ] A wrong key marks a typo and the caret still advances
-- [ ] Backspace works back to the start of the chapter
-- [ ] Typing over typed text replaces its status
-- [ ] Space and Enter are both accepted at a paragraph end
-- [ ] The reader renders per-character status (untyped, typed, typo, auto-filled) and keeps the caret line vertically centred with smooth scrolling
+- [x] The typing engine is pure TypeScript with no DOM dependency, and its tests go through `createChapterSession` only
+- [x] Non-typeable characters auto-fill as the caret reaches them (tested with `: ; _ + { } ( ) "`, dashes and maths symbols)
+- [x] A wrong key marks a typo and the caret still advances
+- [x] Backspace works back to the start of the chapter
+- [x] Typing over typed text replaces its status
+- [x] Space and Enter are both accepted at a paragraph end
+- [x] The reader renders per-character status (untyped, typed, typo, auto-filled) and keeps the caret line vertically centred with smooth scrolling
