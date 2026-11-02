@@ -8,7 +8,7 @@ pub mod store;
 use std::path::PathBuf;
 
 use serde::Serialize;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use content::Node;
 use pipeline::{Clients, Llm, Ocr};
@@ -39,21 +39,47 @@ fn llm() -> Box<dyn Llm> {
   }
 }
 
+/// Parses the PDF and stores the book with every chapter pending, then cleans the chapters in
+/// the background. Returns as soon as the book is in the library.
 #[tauri::command]
-async fn import_pdf(path: String, store: State<'_, Store>) -> Result<i64, String> {
+async fn import_pdf(path: String, app: AppHandle, store: State<'_, Store>) -> Result<i64, String> {
   let pdf = PathBuf::from(&path);
-  let book = tauri::async_runtime::spawn_blocking(move || pipeline::import(&pdf, &Clients { ocr: &Unconfigured, llm: llm().as_ref() }))
-    .await
-    .map_err(|e| e.to_string())??;
-  store.insert_book(&book, &path)
+  let book = tauri::async_runtime::spawn_blocking(move || pipeline::parse_book(&pdf)).await.map_err(|e| e.to_string())??;
+  let book_id = store.insert_book(&book, &path)?;
+  spawn_import(app, vec![book_id]);
+  Ok(book_id)
+}
+
+/// Cleans the books' unfinished chapters on a background thread, chapter one first, emitting
+/// `import-progress` with the book id whenever a chapter's status changes.
+fn spawn_import(app: AppHandle, book_ids: Vec<i64>) {
+  std::thread::spawn(move || {
+    let llm = llm();
+    let clients = Clients { ocr: &Unconfigured, llm: llm.as_ref() };
+    let store = app.state::<Store>();
+    for book_id in book_ids {
+      let emit = |_| {
+        let _ = app.emit("import-progress", book_id);
+      };
+      if let Err(err) = pipeline::run(&store, book_id, &clients, emit) {
+        log::error!("import of book {book_id} stopped: {err}");
+      }
+    }
+  });
 }
 
 /// Re-runs Cleanup for one chapter from its stored parsed source.
 #[tauri::command]
 async fn retry_cleanup(chapter_id: i64, store: State<'_, Store>) -> Result<(), String> {
-  let raw = store.raw_nodes(chapter_id)?;
-  let cleaned = tauri::async_runtime::spawn_blocking(move || pipeline::clean_chapter(&raw, llm().as_ref())).await.map_err(|e| e.to_string())?;
-  store.set_cleanup(chapter_id, &cleaned.nodes, cleaned.rough_reason.as_deref())
+  let mut ch = store.load_chapter(chapter_id)?;
+  let ch = tauri::async_runtime::spawn_blocking(move || {
+    let llm = llm();
+    pipeline::clean(&mut ch, &Clients { ocr: &Unconfigured, llm: llm.as_ref() });
+    ch
+  })
+  .await
+  .map_err(|e| e.to_string())?;
+  store.save_cleaned(chapter_id, &ch)
 }
 
 #[tauri::command]
@@ -113,7 +139,13 @@ pub fn run() {
           unsafe { std::env::set_var("PDFIUM_DIR", res.join("pdfium")) };
         }
       }
-      app.manage(Store::open(&data_dir.join("typedown.db"))?);
+      let store = Store::open(&data_dir.join("typedown.db"))?;
+      // Resume any Import the app was closed in the middle of.
+      let unfinished = store.unfinished_books()?;
+      app.manage(store);
+      if !unfinished.is_empty() {
+        spawn_import(app.handle().clone(), unfinished);
+      }
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![

@@ -32,6 +32,8 @@ pub struct ChapterSummary {
   pub kind: ChapterKind,
   pub rough: bool,
   pub rough_reason: Option<String>,
+  /// Import status: `pending`, `cleaning`, `done` or `rough`.
+  pub status: String,
 }
 
 #[derive(Serialize)]
@@ -81,7 +83,8 @@ impl Store {
            rough INTEGER NOT NULL,
            nodes TEXT NOT NULL,
            rough_reason TEXT,
-           raw_nodes TEXT NOT NULL DEFAULT '[]'
+           raw_nodes TEXT NOT NULL DEFAULT '[]',
+           status TEXT NOT NULL DEFAULT 'done'
          );",
       )
       .map_err(e)?;
@@ -98,6 +101,15 @@ impl Store {
         )
         .map_err(e)?;
     }
+    // Databases from before background import (ticket 08) lack the import status.
+    let has_status: bool = conn
+      .query_row("SELECT COUNT(*) FROM pragma_table_info('chapters') WHERE name = 'status'", [], |r| r.get(0))
+      .map_err(e)?;
+    if !has_status {
+      conn
+        .execute_batch("ALTER TABLE chapters ADD COLUMN status TEXT NOT NULL DEFAULT 'done'; UPDATE chapters SET status = 'rough' WHERE rough;")
+        .map_err(e)?;
+    }
     conn
       .execute_batch("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);")
       .map_err(e)?;
@@ -105,6 +117,7 @@ impl Store {
     Ok(Store(Mutex::new(conn)))
   }
 
+  /// Inserts a parsed book with every chapter `pending`; [crate::pipeline::run] cleans them.
   pub fn insert_book(&self, book: &Book, source_path: &str) -> R<i64> {
     let mut conn = self.0.lock().unwrap();
     let tx = conn.transaction().map_err(e)?;
@@ -126,7 +139,7 @@ impl Store {
 
   pub fn list_chapters(&self, book_id: i64) -> R<Vec<ChapterSummary>> {
     let conn = self.0.lock().unwrap();
-    let mut stmt = conn.prepare("SELECT id, idx, title, kind, rough, rough_reason FROM chapters WHERE book_id = ?1 ORDER BY idx").map_err(e)?;
+    let mut stmt = conn.prepare("SELECT id, idx, title, kind, rough, rough_reason, status FROM chapters WHERE book_id = ?1 ORDER BY idx").map_err(e)?;
     let rows = stmt
       .query_map([book_id], |r| {
         Ok(ChapterSummary {
@@ -136,6 +149,7 @@ impl Store {
           kind: ChapterKind::parse(&r.get::<_, String>(3)?),
           rough: r.get(4)?,
           rough_reason: r.get(5)?,
+          status: r.get(6)?,
         })
       })
       .map_err(e)?;
@@ -160,24 +174,57 @@ impl Store {
     })
   }
 
-  /// The chapter's parsed source before Cleanup.
-  pub fn raw_nodes(&self, chapter_id: i64) -> R<Vec<Node>> {
+  /// A stored chapter as the pipeline sees it.
+  pub fn load_chapter(&self, chapter_id: i64) -> R<Chapter> {
     let conn = self.0.lock().unwrap();
-    let raw: String = conn.query_row("SELECT raw_nodes FROM chapters WHERE id = ?1", [chapter_id], |r| r.get(0)).map_err(e)?;
-    serde_json::from_str(&raw).map_err(|err| err.to_string())
+    let (title, kind, rough, rough_reason, nodes, raw): (String, String, bool, Option<String>, String, String) = conn
+      .query_row("SELECT title, kind, rough, rough_reason, nodes, raw_nodes FROM chapters WHERE id = ?1", [chapter_id], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+      })
+      .map_err(e)?;
+    let json = |s: &str| serde_json::from_str(s).map_err(|err| err.to_string());
+    Ok(Chapter { title, kind: ChapterKind::parse(&kind), rough, rough_reason, nodes: json(&nodes)?, raw_nodes: json(&raw)? })
   }
 
-  /// Stores a new Cleanup result for a chapter.
-  pub fn set_cleanup(&self, chapter_id: i64, nodes: &[Node], rough_reason: Option<&str>) -> R<()> {
-    let nodes = serde_json::to_string(nodes).map_err(|err| err.to_string())?;
+  /// Stores a chapter after Cleanup and marks it `done` or `rough`.
+  pub fn save_cleaned(&self, chapter_id: i64, ch: &Chapter) -> R<()> {
+    let json = |n: &[Node]| serde_json::to_string(n).map_err(|err| err.to_string());
+    let (nodes, raw) = (json(&ch.nodes)?, json(&ch.raw_nodes)?);
     let conn = self.0.lock().unwrap();
     conn
       .execute(
-        "UPDATE chapters SET nodes = ?2, rough = ?3, rough_reason = ?4 WHERE id = ?1",
-        params![chapter_id, nodes, rough_reason.is_some(), rough_reason],
+        "UPDATE chapters SET nodes = ?2, raw_nodes = ?3, rough = ?4, rough_reason = ?5, status = ?6 WHERE id = ?1",
+        params![chapter_id, nodes, raw, ch.rough, ch.rough_reason, if ch.rough { "rough" } else { "done" }],
       )
       .map_err(e)?;
     Ok(())
+  }
+
+  pub fn set_status(&self, chapter_id: i64, status: &str) -> R<()> {
+    self.0.lock().unwrap().execute("UPDATE chapters SET status = ?2 WHERE id = ?1", params![chapter_id, status]).map_err(e)?;
+    Ok(())
+  }
+
+  /// The book's `pending` or interrupted `cleaning` chapters, in book order.
+  pub fn unfinished_chapters(&self, book_id: i64) -> R<Vec<i64>> {
+    let conn = self.0.lock().unwrap();
+    let mut stmt = conn.prepare("SELECT id FROM chapters WHERE book_id = ?1 AND status IN ('pending', 'cleaning') ORDER BY idx").map_err(e)?;
+    let rows = stmt.query_map([book_id], |r| r.get(0)).map_err(e)?;
+    rows.collect::<Result<_, _>>().map_err(e)
+  }
+
+  /// Books with an Import still to finish, oldest first.
+  pub fn unfinished_books(&self) -> R<Vec<i64>> {
+    let conn = self.0.lock().unwrap();
+    let mut stmt = conn
+      .prepare("SELECT DISTINCT book_id FROM chapters WHERE status IN ('pending', 'cleaning') ORDER BY book_id")
+      .map_err(e)?;
+    let rows = stmt.query_map([], |r| r.get(0)).map_err(e)?;
+    rows.collect::<Result<_, _>>().map_err(e)
+  }
+
+  pub fn source_path(&self, book_id: i64) -> R<String> {
+    self.0.lock().unwrap().query_row("SELECT source_path FROM books WHERE id = ?1", [book_id], |r| r.get(0)).map_err(e)
   }
 }
 
@@ -209,7 +256,7 @@ fn insert_chapter(conn: &Connection, book_id: i64, idx: i64, ch: &Chapter) -> R<
   let raw_nodes = serde_json::to_string(&ch.raw_nodes).map_err(|err| err.to_string())?;
   conn
     .execute(
-      "INSERT INTO chapters (book_id, idx, title, kind, rough, rough_reason, nodes, raw_nodes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+      "INSERT INTO chapters (book_id, idx, title, kind, rough, rough_reason, nodes, raw_nodes, status) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending')",
       params![book_id, idx, ch.title, ch.kind.as_str(), ch.rough, ch.rough_reason, nodes, raw_nodes],
     )
     .map_err(e)?;
