@@ -1,11 +1,12 @@
 pub mod content;
 pub mod gemini;
 pub mod keys;
+pub mod library;
 pub mod pipeline;
 pub mod progress;
 pub mod store;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tauri::{Manager, State};
@@ -40,12 +41,17 @@ fn llm() -> Box<dyn Llm> {
 }
 
 #[tauri::command]
-async fn import_pdf(path: String, store: State<'_, Store>) -> Result<i64, String> {
+async fn import_pdf(path: String, app: tauri::AppHandle, store: State<'_, Store>) -> Result<i64, String> {
   let pdf = PathBuf::from(&path);
   let book = tauri::async_runtime::spawn_blocking(move || pipeline::import(&pdf, &Clients { ocr: &Unconfigured, llm: llm().as_ref() }))
     .await
     .map_err(|e| e.to_string())??;
-  store.insert_book(&book, &path)
+  let id = store.insert_book(&book, &path)?;
+  // A missing cover only costs the shelf its picture.
+  if let Err(err) = library::render_cover(Path::new(&path), &library::cover_path(&library::data_dir(&app)?, id)) {
+    log::warn!("cover for book {id}: {err}");
+  }
+  Ok(id)
 }
 
 /// Re-runs Cleanup for one chapter from its stored parsed source.
@@ -122,6 +128,8 @@ pub fn run() {
       progress::get_typed_state,
       progress::list_progress,
       progress::continue_target,
+      library::list_book_progress,
+      library::delete_book,
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
