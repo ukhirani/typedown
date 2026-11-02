@@ -3,18 +3,20 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { api } from './api'
 import type { BookSummary, ChapterContent, ChapterSummary } from './content'
 import { Reader } from './reader/Reader'
+import { SettingsScreen } from './settings/SettingsScreen'
 import './App.css'
 
-type View = { name: 'library' } | { name: 'book'; book: BookSummary } | { name: 'chapter'; book: BookSummary; chapterId: number }
+type View = { name: 'library' } | { name: 'settings' } | { name: 'book'; book: BookSummary } | { name: 'chapter'; book: BookSummary; chapterId: number }
 
 export default function App() {
   const [view, setView] = useState<View>({ name: 'library' })
   if (view.name === 'book') return <BookView book={view.book} onBack={() => setView({ name: 'library' })} onOpen={(chapterId) => setView({ name: 'chapter', book: view.book, chapterId })} />
   if (view.name === 'chapter') return <ChapterView chapterId={view.chapterId} onBack={() => setView({ name: 'book', book: view.book })} />
-  return <Library onOpen={(book) => setView({ name: 'book', book })} />
+  if (view.name === 'settings') return <SettingsScreen onBack={() => setView({ name: 'library' })} />
+  return <Library onOpen={(book) => setView({ name: 'book', book })} onSettings={() => setView({ name: 'settings' })} />
 }
 
-function Library({ onOpen }: { onOpen: (b: BookSummary) => void }) {
+function Library({ onOpen, onSettings }: { onOpen: (b: BookSummary) => void; onSettings: () => void }) {
   const [books, setBooks] = useState<BookSummary[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,7 +42,10 @@ function Library({ onOpen }: { onOpen: (b: BookSummary) => void }) {
     <main className="page">
       <header className="bar">
         <h1>Library</h1>
-        <button onClick={importBook} disabled={busy}>{busy ? 'Importing…' : 'Import PDF'}</button>
+        <span className="actions">
+          <button className="link muted" onClick={onSettings}>Settings</button>
+          <button onClick={importBook} disabled={busy}>{busy ? 'Importing…' : 'Import PDF'}</button>
+        </span>
       </header>
       {error && <p className="error">{error}</p>}
       {books.length === 0 && !busy && <p className="muted">No books yet. Import a PDF to begin.</p>}
