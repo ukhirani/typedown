@@ -1,0 +1,37 @@
+// Mirrors src-tauri/src/content.rs and store.rs (JSON over Tauri IPC).
+
+export type ChapterKind = 'body' | 'front' | 'back'
+
+export type Block =
+  | { kind: 'figure'; image: string; caption: string | null }
+  | { kind: 'table'; markdown: string }
+  | { kind: 'code'; text: string }
+  | { kind: 'equation'; latex: string }
+
+export type Node =
+  | { type: 'heading'; level: number; text: string }
+  | { type: 'paragraph'; text: string }
+  | { type: 'block'; block: Block }
+  | { type: 'pageMarker'; page: number }
+
+export interface BookSummary {
+  id: number
+  title: string
+}
+
+export interface ChapterSummary {
+  id: number
+  idx: number
+  title: string
+  kind: ChapterKind
+  rough: boolean
+}
+
+export interface ChapterContent {
+  id: number
+  bookId: number
+  title: string
+  kind: ChapterKind
+  rough: boolean
+  nodes: Node[]
+}

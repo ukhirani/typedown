@@ -1,0 +1,127 @@
+//! Parse stage: PDFium text layer + outline into raw chapters.
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use pdfium_render::prelude::*;
+
+use crate::content::{Book, Chapter, ChapterKind, Node};
+
+/// Process-wide PDFium binding. Looks for the library in `PDFIUM_DIR`, next to the
+/// executable, in its `pdfium/` resource dir, then in `src-tauri/pdfium/` (dev and tests).
+pub fn pdfium() -> &'static Pdfium {
+  static PDFIUM: OnceLock<Pdfium> = OnceLock::new();
+  PDFIUM.get_or_init(|| {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(dir) = std::env::var("PDFIUM_DIR") {
+      dirs.push(dir.into());
+    }
+    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
+      dirs.push(exe_dir.join("pdfium"));
+      dirs.push(exe_dir);
+    }
+    dirs.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/pdfium")));
+    for dir in &dirs {
+      if let Ok(bindings) = Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path(dir)) {
+        return Pdfium::new(bindings);
+      }
+    }
+    panic!("pdfium library not found in {dirs:?}");
+  })
+}
+
+pub fn parse(path: &Path) -> Result<Book, String> {
+  let doc = pdfium().load_pdf_from_file(path, None).map_err(|e| format!("cannot open PDF: {e}"))?;
+
+  let title = doc
+    .metadata()
+    .get(PdfDocumentMetadataTagType::Title)
+    .map(|t| t.value().trim().to_string())
+    .filter(|t| !t.is_empty())
+    .unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+
+  let page_count = doc.pages().len() as usize;
+  let pages: Vec<Vec<String>> = doc.pages().iter().map(|page| page_paragraphs(&page)).collect();
+
+  // Top-level outline entries become chapters: (title, first page index).
+  let mut starts: Vec<(String, usize)> = Vec::new();
+  for bm in std::iter::successors(doc.bookmarks().root(), |bm| bm.next_sibling()) {
+    let page = bm
+      .destination()
+      .and_then(|d| d.page_index().ok())
+      .or_else(|| bm.action().and_then(|a| a.as_local_destination_action().and_then(|l| l.destination().ok()).and_then(|d| d.page_index().ok())));
+    if let Some(page) = page {
+      starts.push((bm.title().unwrap_or_default().trim().to_string(), page as usize));
+    }
+  }
+  starts.sort_by_key(|(_, p)| *p);
+  starts.dedup_by_key(|(_, p)| *p);
+
+  if starts.is_empty() {
+    starts.push((title.clone(), 0));
+  } else if starts[0].1 > 0 {
+    starts.insert(0, ("Front matter".to_string(), 0));
+  }
+
+  let chapters = starts
+    .iter()
+    .enumerate()
+    .map(|(i, (ch_title, first))| {
+      let end = starts.get(i + 1).map_or(page_count, |(_, p)| *p);
+      let mut nodes = Vec::new();
+      for page in *first..end {
+        nodes.push(Node::PageMarker { page: page as u32 + 1 });
+        nodes.extend(pages[page].iter().map(|text| Node::Paragraph { text: text.clone() }));
+      }
+      Chapter { title: ch_title.clone(), kind: ChapterKind::Body, rough: false, nodes }
+    })
+    .collect();
+
+  Ok(Book { title, chapters })
+}
+
+/// Groups a page's text segments into lines, then lines into paragraphs by vertical gap.
+fn page_paragraphs(page: &PdfPage) -> Vec<String> {
+  let Ok(text) = page.text() else { return Vec::new() };
+
+  // (top, bottom, text) per line, top-down.
+  let mut lines: Vec<(f32, f32, String)> = Vec::new();
+  for seg in text.segments().iter() {
+    let b = seg.bounds();
+    let (top, bottom) = (b.top().value, b.bottom().value);
+    let s = seg.text();
+    let s = s.trim();
+    if s.is_empty() {
+      continue;
+    }
+    match lines.last_mut() {
+      Some(line) if (line.0 + line.1) / 2.0 <= top && (line.0 + line.1) / 2.0 >= bottom => {
+        line.2.push(' ');
+        line.2.push_str(s);
+      }
+      _ => lines.push((top, bottom, s.to_string())),
+    }
+  }
+  if lines.is_empty() {
+    return Vec::new();
+  }
+
+  let mut heights: Vec<f32> = lines.iter().map(|l| l.0 - l.1).collect();
+  heights.sort_by(|a, b| a.total_cmp(b));
+  let line_height = heights[heights.len() / 2].max(1.0);
+
+  let mut paragraphs: Vec<String> = Vec::new();
+  let mut prev_bottom: Option<f32> = None;
+  for (top, bottom, s) in lines {
+    let new_para = prev_bottom.is_none_or(|pb| pb - top > line_height * 0.8);
+    if new_para {
+      paragraphs.push(s);
+    } else {
+      let p = paragraphs.last_mut().unwrap();
+      p.push(' ');
+      p.push_str(&s);
+    }
+    prev_bottom = Some(bottom);
+  }
+  paragraphs
+}
