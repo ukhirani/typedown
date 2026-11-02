@@ -24,3 +24,9 @@
 .look { margin: 2rem 0; display: grid; gap: 0.75rem; justify-items: start; }
 .look h2 { font-size: 1rem; margin: 0; }
 .reader-text.look-preview { padding: 1rem 0; margin: 0; }
+.history section { margin: 2rem 0; }
+.history h2 { font-size: 1rem; }
+.streak { font-size: 1.1rem; }
+.streak strong { font-size: 2.5rem; font-weight: 600; margin-right: 0.4rem; }
+.day-chart { display: flex; align-items: flex-end; gap: 2px; height: 6rem; border-bottom: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); }
+.day-chart > div { flex: 1; min-height: 1px; background: var(--fg); opacity: 0.5; border-radius: 1px 1px 0 0; }

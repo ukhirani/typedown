@@ -3,6 +3,7 @@ pub mod gemini;
 pub mod keys;
 pub mod pipeline;
 pub mod progress;
+pub mod sessions;
 pub mod store;
 
 use std::path::PathBuf;
@@ -122,6 +123,8 @@ pub fn run() {
       progress::get_typed_state,
       progress::list_progress,
       progress::continue_target,
+      sessions::record_session,
+      sessions::list_sessions,
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

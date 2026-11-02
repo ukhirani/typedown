@@ -5,11 +5,12 @@ import type { BookSummary, ChapterSummary } from './content'
 import { isComplete, loadBookProgress, progressApi, ratio, type ChapterProgress, type ContinueTarget } from './progress/progress'
 import { ChapterView } from './reader/ChapterView'
 import { SettingsScreen } from './settings/SettingsScreen'
+import { HistoryView } from './history/HistoryView'
 import { RoughTag } from './RoughTag'
 import { useLook } from './theme/theme'
 import './App.css'
 
-type View = { name: 'library' } | { name: 'settings' } | { name: 'book'; book: BookSummary } | { name: 'chapter'; book: BookSummary; chapterId: number }
+type View = { name: 'library' } | { name: 'settings' } | { name: 'history' } | { name: 'book'; book: BookSummary } | { name: 'chapter'; book: BookSummary; chapterId: number }
 
 export default function App() {
   const [view, setView] = useState<View>({ name: 'library' })
@@ -17,16 +18,18 @@ export default function App() {
   if (view.name === 'book') return <BookView book={view.book} onBack={() => setView({ name: 'library' })} onOpen={(chapterId) => setView({ name: 'chapter', book: view.book, chapterId })} />
   if (view.name === 'chapter') return <ChapterView chapterId={view.chapterId} onBack={() => setView({ name: 'book', book: view.book })} />
   if (view.name === 'settings') return <SettingsScreen onBack={() => setView({ name: 'library' })} />
+  if (view.name === 'history') return <HistoryView onBack={() => setView({ name: 'library' })} />
   return (
     <Library
       onOpen={(book) => setView({ name: 'book', book })}
       onSettings={() => setView({ name: 'settings' })}
+      onHistory={() => setView({ name: 'history' })}
       onContinue={(t) => setView({ name: 'chapter', book: { id: t.bookId, title: t.bookTitle }, chapterId: t.chapterId })}
     />
   )
 }
 
-function Library({ onOpen, onSettings, onContinue }: { onOpen: (b: BookSummary) => void; onSettings: () => void; onContinue: (t: ContinueTarget) => void }) {
+function Library({ onOpen, onSettings, onHistory, onContinue }: { onOpen: (b: BookSummary) => void; onSettings: () => void; onHistory: () => void; onContinue: (t: ContinueTarget) => void }) {
   const [books, setBooks] = useState<BookSummary[]>([])
   const [resume, setResume] = useState<ContinueTarget | null>(null)
   useEffect(() => void progressApi.continueTarget().then(setResume), [])
@@ -55,6 +58,7 @@ function Library({ onOpen, onSettings, onContinue }: { onOpen: (b: BookSummary) 
       <header className="bar">
         <h1>Library</h1>
         <span className="actions">
+          <button className="link muted" onClick={onHistory}>History</button>
           <button className="link muted" onClick={onSettings}>Settings</button>
           <button onClick={importBook} disabled={busy}>{busy ? 'Importing…' : 'Import PDF'}</button>
         </span>

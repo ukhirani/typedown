@@ -102,6 +102,7 @@ impl Store {
       .execute_batch("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);")
       .map_err(e)?;
     conn.execute_batch(crate::progress::SCHEMA).map_err(e)?;
+    conn.execute_batch(crate::sessions::SCHEMA).map_err(e)?;
     Ok(Store(Mutex::new(conn)))
   }
 

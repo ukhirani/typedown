@@ -38,6 +38,7 @@
 .progress-bar { height: 2px; }
 .progress-bar > div { height: 100%; background: var(--fg); transition: width 0.3s ease; }
 .progress-bar.book > div { opacity: 0.4; }
+.live-stats { position: fixed; bottom: 1rem; right: 1.5rem; z-index: 1; font: 0.75rem system-ui, sans-serif; font-variant-numeric: tabular-nums; opacity: 0.3; pointer-events: none; }
 .reader-tools { position: fixed; top: 1rem; right: 1.5rem; z-index: 1; display: flex; gap: 1rem; font-size: 0.85rem; opacity: 0.5; font-family: system-ui, sans-serif; }
 
 /* Faint marker where an original PDF page began. */

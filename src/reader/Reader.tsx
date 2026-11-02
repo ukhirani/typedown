@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react'
 import type { ChapterContent, Node } from '../content'
+import type { Keystroke } from '../engine/session'
 import { createChapterSession, type ChapterSession, type SavedState, type Segment, type TypingState } from '../engine/typing'
 import { useSettings } from '../settings/settings'
 import { Outline } from './Outline'
@@ -10,7 +11,13 @@ import './reader.css'
 const STATUS_CLASS: Record<string, string> = { '.': 'u', c: 'c', x: 'x', a: 'a', s: 's' }
 
 /** Type-over reader: renders a chapter and feeds keystrokes to the typing engine, resuming from `saved`. */
-export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; saved?: SavedState; onChange?: (s: ChapterSession) => void }) {
+export function Reader({ chapter, saved, onChange, onKeystroke }: {
+  chapter: ChapterContent
+  saved?: SavedState
+  onChange?: (s: ChapterSession) => void
+  /** Each keystroke that reached the text, for Session stats. */
+  onKeystroke?: (k: Keystroke) => void
+}) {
   const { settings } = useSettings()
   const session = useMemo(() => createChapterSession(chapter.nodes, settings, saved), [chapter, settings, saved])
   const [, rerender] = useReducer((n: number) => n + 1, 0)
@@ -20,9 +27,13 @@ export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === 'Backspace') session.input({ type: 'backspace' })
-      else if (e.key === 'Enter' || e.key.length === 1) session.input({ type: 'key', key: e.key })
-      else return
+      if (e.key === 'Backspace') {
+        session.input({ type: 'backspace' })
+        onKeystroke?.('backspace')
+      } else if (e.key === 'Enter' || e.key.length === 1) {
+        const status = session.input({ type: 'key', key: e.key })
+        if (status === 'correct' || status === 'typo') onKeystroke?.(status)
+      } else return
       playKey(e.key === 'Backspace' ? 'back' : e.key === ' ' || e.key === 'Enter' ? 'space' : 'key')
       e.preventDefault()
       snap.current = 'smooth'
@@ -31,7 +42,7 @@ export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; 
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [session, onChange])
+  }, [session, onChange, onKeystroke])
 
   // Centre the caret line on open and after typing (snapping back if the reader scrolled away);
   // free scrolling and clicks never re-centre.
