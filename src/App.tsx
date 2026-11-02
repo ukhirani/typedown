@@ -5,6 +5,7 @@ import type { BookSummary, ChapterSummary } from './content'
 import { isComplete, loadBookProgress, progressApi, ratio, type ChapterProgress, type ContinueTarget } from './progress/progress'
 import { ChapterView } from './reader/ChapterView'
 import { SettingsScreen } from './settings/SettingsScreen'
+import { RoughTag } from './RoughTag'
 import './App.css'
 
 type View = { name: 'library' } | { name: 'settings' } | { name: 'book'; book: BookSummary } | { name: 'chapter'; book: BookSummary; chapterId: number }
@@ -75,7 +76,8 @@ function Library({ onOpen, onSettings, onContinue }: { onOpen: (b: BookSummary) 
 function BookView({ book, onBack, onOpen }: { book: BookSummary; onBack: () => void; onOpen: (chapterId: number) => void }) {
   const [chapters, setChapters] = useState<ChapterSummary[]>([])
   const [progress, setProgress] = useState<Map<number, ChapterProgress>>(new Map())
-  useEffect(() => void api.listChapters(book.id).then(setChapters), [book.id])
+  const refresh = () => api.listChapters(book.id).then(setChapters)
+  useEffect(() => void refresh(), [book.id])
   useEffect(() => void loadBookProgress(book.id).then((rows) => setProgress(new Map(rows.map((p) => [p.chapterId, p])))), [book.id])
   return (
     <main className="page">
@@ -88,6 +90,7 @@ function BookView({ book, onBack, onOpen }: { book: BookSummary; onBack: () => v
           <li key={c.id}>
             <button className="link" onClick={() => onOpen(c.id)}>{c.title}</button>
             <ChapterMark p={progress.get(c.id)} />
+            <RoughTag chapter={c} onRetried={refresh} />
           </li>
         ))}
       </ol>

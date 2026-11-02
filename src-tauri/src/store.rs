@@ -31,6 +31,7 @@ pub struct ChapterSummary {
   pub title: String,
   pub kind: ChapterKind,
   pub rough: bool,
+  pub rough_reason: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -41,6 +42,7 @@ pub struct ChapterContent {
   pub title: String,
   pub kind: ChapterKind,
   pub rough: bool,
+  pub rough_reason: Option<String>,
   pub nodes: Vec<Node>,
 }
 
@@ -77,10 +79,25 @@ impl Store {
            title TEXT NOT NULL,
            kind TEXT NOT NULL,
            rough INTEGER NOT NULL,
-           nodes TEXT NOT NULL
+           nodes TEXT NOT NULL,
+           rough_reason TEXT,
+           raw_nodes TEXT NOT NULL DEFAULT '[]'
          );",
       )
       .map_err(e)?;
+    // Databases from before Cleanup (ticket 05) lack its columns.
+    let has_raw: bool = conn
+      .query_row("SELECT COUNT(*) FROM pragma_table_info('chapters') WHERE name = 'raw_nodes'", [], |r| r.get(0))
+      .map_err(e)?;
+    if !has_raw {
+      conn
+        .execute_batch(
+          "ALTER TABLE chapters ADD COLUMN rough_reason TEXT;
+           ALTER TABLE chapters ADD COLUMN raw_nodes TEXT NOT NULL DEFAULT '[]';
+           UPDATE chapters SET raw_nodes = nodes;",
+        )
+        .map_err(e)?;
+    }
     conn
       .execute_batch("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);")
       .map_err(e)?;
@@ -109,7 +126,7 @@ impl Store {
 
   pub fn list_chapters(&self, book_id: i64) -> R<Vec<ChapterSummary>> {
     let conn = self.0.lock().unwrap();
-    let mut stmt = conn.prepare("SELECT id, idx, title, kind, rough FROM chapters WHERE book_id = ?1 ORDER BY idx").map_err(e)?;
+    let mut stmt = conn.prepare("SELECT id, idx, title, kind, rough, rough_reason FROM chapters WHERE book_id = ?1 ORDER BY idx").map_err(e)?;
     let rows = stmt
       .query_map([book_id], |r| {
         Ok(ChapterSummary {
@@ -118,6 +135,7 @@ impl Store {
           title: r.get(2)?,
           kind: ChapterKind::parse(&r.get::<_, String>(3)?),
           rough: r.get(4)?,
+          rough_reason: r.get(5)?,
         })
       })
       .map_err(e)?;
@@ -126,9 +144,9 @@ impl Store {
 
   pub fn get_chapter(&self, chapter_id: i64) -> R<ChapterContent> {
     let conn = self.0.lock().unwrap();
-    let (book_id, title, kind, rough, nodes): (i64, String, String, bool, String) = conn
-      .query_row("SELECT book_id, title, kind, rough, nodes FROM chapters WHERE id = ?1", [chapter_id], |r| {
-        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+    let (book_id, title, kind, rough, rough_reason, nodes): (i64, String, String, bool, Option<String>, String) = conn
+      .query_row("SELECT book_id, title, kind, rough, rough_reason, nodes FROM chapters WHERE id = ?1", [chapter_id], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
       })
       .map_err(e)?;
     Ok(ChapterContent {
@@ -137,8 +155,29 @@ impl Store {
       title,
       kind: ChapterKind::parse(&kind),
       rough,
+      rough_reason,
       nodes: serde_json::from_str(&nodes).map_err(|err| err.to_string())?,
     })
+  }
+
+  /// The chapter's parsed source before Cleanup.
+  pub fn raw_nodes(&self, chapter_id: i64) -> R<Vec<Node>> {
+    let conn = self.0.lock().unwrap();
+    let raw: String = conn.query_row("SELECT raw_nodes FROM chapters WHERE id = ?1", [chapter_id], |r| r.get(0)).map_err(e)?;
+    serde_json::from_str(&raw).map_err(|err| err.to_string())
+  }
+
+  /// Stores a new Cleanup result for a chapter.
+  pub fn set_cleanup(&self, chapter_id: i64, nodes: &[Node], rough_reason: Option<&str>) -> R<()> {
+    let nodes = serde_json::to_string(nodes).map_err(|err| err.to_string())?;
+    let conn = self.0.lock().unwrap();
+    conn
+      .execute(
+        "UPDATE chapters SET nodes = ?2, rough = ?3, rough_reason = ?4 WHERE id = ?1",
+        params![chapter_id, nodes, rough_reason.is_some(), rough_reason],
+      )
+      .map_err(e)?;
+    Ok(())
   }
 }
 
@@ -167,10 +206,11 @@ impl Store {
 
 fn insert_chapter(conn: &Connection, book_id: i64, idx: i64, ch: &Chapter) -> R<()> {
   let nodes = serde_json::to_string(&ch.nodes).map_err(|err| err.to_string())?;
+  let raw_nodes = serde_json::to_string(&ch.raw_nodes).map_err(|err| err.to_string())?;
   conn
     .execute(
-      "INSERT INTO chapters (book_id, idx, title, kind, rough, nodes) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-      params![book_id, idx, ch.title, ch.kind.as_str(), ch.rough, nodes],
+      "INSERT INTO chapters (book_id, idx, title, kind, rough, rough_reason, nodes, raw_nodes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+      params![book_id, idx, ch.title, ch.kind.as_str(), ch.rough, ch.rough_reason, nodes, raw_nodes],
     )
     .map_err(e)?;
   Ok(())

@@ -21,6 +21,8 @@ tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 pdfium-render = "0.9"
 rusqlite = { version = "0.41", features = ["bundled"] }
+reqwest = { version = "0.13", features = ["blocking", "json"] }
+keyring = { version = "3", features = ["windows-native"] }
 
 [dev-dependencies]
 lopdf = "0.46"

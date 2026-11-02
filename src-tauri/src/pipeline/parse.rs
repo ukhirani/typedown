@@ -73,7 +73,7 @@ pub fn parse(path: &Path) -> Result<Book, String> {
         nodes.push(Node::PageMarker { page: page as u32 + 1 });
         nodes.extend(pages[page].iter().map(|text| Node::Paragraph { text: text.clone() }));
       }
-      Chapter { title: ch_title.clone(), kind: ChapterKind::Body, rough: false, nodes }
+      Chapter { title: ch_title.clone(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: nodes.clone(), raw_nodes: nodes }
     })
     .collect();
 
@@ -89,7 +89,8 @@ fn page_paragraphs(page: &PdfPage) -> Vec<String> {
   for seg in text.segments().iter() {
     let b = seg.bounds();
     let (top, bottom) = (b.top().value, b.bottom().value);
-    let s = seg.text();
+    // PDFium reports a line-end hyphen as U+0002.
+    let s = seg.text().replace('\u{2}', "-");
     let s = s.trim();
     if s.is_empty() {
       continue;

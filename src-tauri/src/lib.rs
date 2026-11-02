@@ -1,16 +1,20 @@
 pub mod content;
+pub mod gemini;
+pub mod keys;
 pub mod pipeline;
 pub mod progress;
 pub mod store;
 
 use std::path::PathBuf;
 
+use serde::Serialize;
 use tauri::{Manager, State};
 
+use content::Node;
 use pipeline::{Clients, Llm, Ocr};
 use store::{BookSummary, ChapterContent, ChapterSummary, Store};
 
-/// Placeholder clients until Cleanup (ticket 05) and OCR (ticket 09) exist.
+/// Placeholder OCR until ticket 09.
 struct Unconfigured;
 
 impl Ocr for Unconfigured {
@@ -19,19 +23,53 @@ impl Ocr for Unconfigured {
   }
 }
 
-impl Llm for Unconfigured {
-  fn cleanup(&self, _: &str) -> Result<String, String> {
-    Err("Cleanup is not configured".into())
+/// Stands in for Gemini when no key is stored, so chapters come out rough with a reason.
+struct NoKey;
+
+impl Llm for NoKey {
+  fn cleanup(&self, _: &str) -> Result<Vec<Node>, String> {
+    Err("No Gemini API key is set. Add one in Settings, then Retry.".into())
+  }
+}
+
+fn llm() -> Box<dyn Llm> {
+  match keys::get("gemini") {
+    Some(key) => Box::new(gemini::Gemini::new(key)),
+    None => Box::new(NoKey),
   }
 }
 
 #[tauri::command]
 async fn import_pdf(path: String, store: State<'_, Store>) -> Result<i64, String> {
   let pdf = PathBuf::from(&path);
-  let book = tauri::async_runtime::spawn_blocking(move || pipeline::import(&pdf, &Clients { ocr: &Unconfigured, llm: &Unconfigured }))
+  let book = tauri::async_runtime::spawn_blocking(move || pipeline::import(&pdf, &Clients { ocr: &Unconfigured, llm: llm().as_ref() }))
     .await
     .map_err(|e| e.to_string())??;
   store.insert_book(&book, &path)
+}
+
+/// Re-runs Cleanup for one chapter from its stored parsed source.
+#[tauri::command]
+async fn retry_cleanup(chapter_id: i64, store: State<'_, Store>) -> Result<(), String> {
+  let raw = store.raw_nodes(chapter_id)?;
+  let cleaned = tauri::async_runtime::spawn_blocking(move || pipeline::clean_chapter(&raw, llm().as_ref())).await.map_err(|e| e.to_string())?;
+  store.set_cleanup(chapter_id, &cleaned.nodes, cleaned.rough_reason.as_deref())
+}
+
+#[tauri::command]
+fn set_api_key(service: String, key: String) -> Result<(), String> {
+  keys::set(&service, &key)
+}
+
+#[derive(Serialize)]
+struct ApiKeyStatus {
+  gemini: bool,
+  mistral: bool,
+}
+
+#[tauri::command]
+fn api_key_status() -> ApiKeyStatus {
+  ApiKeyStatus { gemini: keys::get("gemini").is_some(), mistral: keys::get("mistral").is_some() }
 }
 
 #[tauri::command]
@@ -79,7 +117,7 @@ pub fn run() {
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
-      import_pdf, list_books, list_chapters, get_chapter, get_settings, set_settings,
+      import_pdf, retry_cleanup, set_api_key, api_key_status, list_books, list_chapters, get_chapter, get_settings, set_settings,
       progress::save_typed_state,
       progress::get_typed_state,
       progress::list_progress,

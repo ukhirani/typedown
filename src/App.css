@@ -6,7 +6,13 @@
 .link:hover { opacity: 0.7; }
 .muted { opacity: 0.6; }
 .error { color: var(--error); }
-
+.rough { font-size: 0.85rem; margin-left: 0.5rem; display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.rough-tag { border: 1px solid currentColor; border-radius: 0.25rem; padding: 0 0.3rem; font-size: 0.7rem; opacity: 0.6; }
+.rough-reason { opacity: 0.6; flex-basis: 100%; }
+.api-keys { margin-bottom: 2rem; }
+.api-keys h2 { font-size: 1rem; }
+.api-keys form { display: flex; gap: 0.5rem; align-items: center; }
+.api-keys input { flex: 1; }
 .page-marker { text-align: center; font-size: 0.7rem; opacity: 0.25; margin: 1.5rem 0; font-family: system-ui, sans-serif; }
 .back-floating { position: fixed; top: 1rem; left: 1.5rem; z-index: 1; opacity: 0.5; }
 .setting { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }

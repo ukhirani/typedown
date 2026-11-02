@@ -2,6 +2,8 @@
 
 mod support;
 
+use std::sync::Mutex;
+
 use support::{build_pdf, page};
 use typedown_lib::content::{ChapterKind, Node};
 use typedown_lib::pipeline::{self, Clients, Llm, Ocr};
@@ -13,9 +15,84 @@ impl Ocr for Unused {
   }
 }
 impl Llm for Unused {
-  fn cleanup(&self, _: &str) -> Result<String, String> {
+  fn cleanup(&self, _: &str) -> Result<Vec<Node>, String> {
     Err("no llm".into())
   }
+}
+
+/// A fake LLM that returns fixed nodes and records the sources it was given.
+struct Fake {
+  result: Result<Vec<Node>, String>,
+  seen: Mutex<Vec<String>>,
+}
+impl Fake {
+  fn new(result: Result<Vec<Node>, String>) -> Self {
+    Fake { result, seen: Mutex::new(Vec::new()) }
+  }
+}
+impl Llm for Fake {
+  fn cleanup(&self, source: &str) -> Result<Vec<Node>, String> {
+    self.seen.lock().unwrap().push(source.to_string());
+    self.result.clone()
+  }
+}
+
+fn para(text: &str) -> Node {
+  Node::Paragraph { text: text.into() }
+}
+
+/// Two pages with a running header, a page number, and a word hyphenated across lines and pages.
+fn messy_pdf(name: &str) -> std::path::PathBuf {
+  build_pdf(
+    name,
+    Some("Messy"),
+    &[
+      page(vec![vec!["THE MESSY BOOK"], vec!["It was a won-", "derful day, and the long-"], vec!["1"]]),
+      page(vec![vec!["The Messy Book"], vec!["awaited end came."], vec!["2"]]),
+    ],
+    &[],
+  )
+}
+
+#[test]
+fn cleanup_removes_headers_and_page_numbers_and_rejoins_hyphens() {
+  let llm = Fake::new(Ok(vec![
+    Node::PageMarker { page: 1 },
+    para("It was a wonderful day, and the long-awaited end came."),
+    Node::PageMarker { page: 2 },
+  ]));
+  let book = pipeline::import(&messy_pdf("clean"), &Clients { ocr: &Unused, llm: &llm }).unwrap();
+
+  let ch = &book.chapters[0];
+  assert!(!ch.rough, "{:?}", ch.rough_reason);
+  assert_eq!(paragraphs(&ch.nodes), ["It was a wonderful day, and the long-awaited end came."]);
+  assert!(ch.nodes.contains(&Node::PageMarker { page: 2 }));
+  // Cleanup ran once for the chapter, on its parsed source with page breaks marked.
+  let seen = llm.seen.lock().unwrap();
+  assert_eq!(seen.len(), 1);
+  assert!(seen[0].contains("[page 2]") && seen[0].contains("won- derful"));
+}
+
+#[test]
+fn rewording_cleanup_gives_a_rough_chapter_with_raw_text() {
+  let llm = Fake::new(Ok(vec![para("It was a marvellous day, and the long-awaited end came.")]));
+  let book = pipeline::import(&messy_pdf("reword"), &Clients { ocr: &Unused, llm: &llm }).unwrap();
+
+  let ch = &book.chapters[0];
+  assert!(ch.rough && ch.rough_reason.is_some());
+  assert_eq!(ch.nodes, ch.raw_nodes);
+  assert!(paragraphs(&ch.nodes).contains(&"It was a won- derful day, and the long-".to_string()));
+}
+
+#[test]
+fn cleanup_error_gives_a_rough_chapter_with_the_reason() {
+  let llm = Fake::new(Err("The Gemini API key is invalid.".into()));
+  let book = pipeline::import(&messy_pdf("error"), &Clients { ocr: &Unused, llm: &llm }).unwrap();
+
+  let ch = &book.chapters[0];
+  assert!(ch.rough);
+  assert_eq!(ch.rough_reason.as_deref(), Some("The Gemini API key is invalid."));
+  assert_eq!(ch.nodes, ch.raw_nodes);
 }
 
 fn paragraphs(nodes: &[Node]) -> Vec<String> {

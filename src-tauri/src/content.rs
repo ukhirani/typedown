@@ -14,7 +14,11 @@ pub struct Chapter {
   pub kind: ChapterKind,
   /// Cleanup failed or was rejected; content is raw parsed text.
   pub rough: bool,
+  /// Why the chapter is rough, shown to the user.
+  pub rough_reason: Option<String>,
   pub nodes: Vec<Node>,
+  /// Parsed source before Cleanup; kept so Cleanup can be retried.
+  pub raw_nodes: Vec<Node>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

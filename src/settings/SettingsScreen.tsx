@@ -1,3 +1,4 @@
+import { ApiKeys } from './ApiKeys'
 import { useSettings } from './settings'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
@@ -12,6 +13,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <input type="checkbox" checked={settings.caseSensitive} onChange={(e) => update({ caseSensitive: e.target.checked })} />
         Letter case matters
       </label>
+      <ApiKeys />
     </main>
   )
 }
