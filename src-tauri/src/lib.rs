@@ -40,12 +40,21 @@ fn llm() -> Box<dyn Llm> {
 }
 
 #[tauri::command]
-async fn import_pdf(path: String, store: State<'_, Store>) -> Result<i64, String> {
+async fn import_pdf(path: String, app: tauri::AppHandle, store: State<'_, Store>) -> Result<i64, String> {
   let pdf = PathBuf::from(&path);
   let book = tauri::async_runtime::spawn_blocking(move || pipeline::import(&pdf, &Clients { ocr: &Unconfigured, llm: llm().as_ref() }))
     .await
     .map_err(|e| e.to_string())??;
-  store.insert_book(&book, &path)
+  let id = store.insert_book(&book, &path)?;
+  save_images(&app, id, &book.images)?;
+  Ok(id)
+}
+
+/// Writes a book's embedded images to `<app data>/images/<book id>/`, where Figure blocks point.
+fn save_images(app: &tauri::AppHandle, book_id: i64, images: &[(String, Vec<u8>)]) -> Result<(), String> {
+  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("images").join(book_id.to_string());
+  std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  images.iter().try_for_each(|(name, png)| std::fs::write(dir.join(name), png)).map_err(|e| format!("cannot save images: {e}"))
 }
 
 /// Re-runs Cleanup for one chapter from its stored parsed source.

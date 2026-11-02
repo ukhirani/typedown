@@ -5,7 +5,8 @@ use std::sync::OnceLock;
 
 use pdfium_render::prelude::*;
 
-use crate::content::{Book, Chapter, ChapterKind, Node};
+use super::images::page_images;
+use crate::content::{Block, Book, Chapter, ChapterKind, Node};
 
 /// Process-wide PDFium binding. Looks for the library in `PDFIUM_DIR`, next to the
 /// executable, in its `pdfium/` resource dir, then in `src-tauri/pdfium/` (dev and tests).
@@ -41,7 +42,8 @@ pub fn parse(path: &Path) -> Result<Book, String> {
     .unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
 
   let page_count = doc.pages().len() as usize;
-  let pages: Vec<Vec<String>> = doc.pages().iter().map(|page| page_paragraphs(&page)).collect();
+  let mut images = Vec::new();
+  let pages: Vec<Vec<Node>> = doc.pages().iter().enumerate().map(|(i, page)| page_nodes(&page, i + 1, &mut images)).collect();
 
   // Top-level outline entries become chapters: (title, first page index).
   let mut starts: Vec<(String, usize)> = Vec::new();
@@ -71,17 +73,43 @@ pub fn parse(path: &Path) -> Result<Book, String> {
       let mut nodes = Vec::new();
       for page in *first..end {
         nodes.push(Node::PageMarker { page: page as u32 + 1 });
-        nodes.extend(pages[page].iter().map(|text| Node::Paragraph { text: text.clone() }));
+        nodes.extend(pages[page].iter().cloned());
       }
       Chapter { title: ch_title.clone(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: nodes.clone(), raw_nodes: nodes }
     })
     .collect();
 
-  Ok(Book { title, chapters })
+  Ok(Book { title, chapters, images })
+}
+
+/// A page's paragraphs, with a Figure block for each embedded image placed before the first
+/// paragraph that starts below it. Image bytes go to `images` as `p<page>-<n>.png`.
+fn page_nodes(page: &PdfPage, page_no: usize, images: &mut Vec<(String, Vec<u8>)>) -> Vec<Node> {
+  let mut figures: Vec<(f32, Node)> = page_images(page)
+    .into_iter()
+    .enumerate()
+    .map(|(n, (top, png))| {
+      let name = format!("p{page_no}-{}.png", n + 1);
+      images.push((name.clone(), png));
+      (top, Node::Block { block: Block::Figure { image: name, caption: None } })
+    })
+    .collect();
+  figures.sort_by(|a, b| b.0.total_cmp(&a.0));
+  let mut figures = figures.into_iter().peekable();
+  let mut nodes = Vec::new();
+  for (top, text) in page_paragraphs(page) {
+    while let Some((_, fig)) = figures.next_if(|(t, _)| *t > top) {
+      nodes.push(fig);
+    }
+    nodes.push(Node::Paragraph { text });
+  }
+  nodes.extend(figures.map(|(_, fig)| fig));
+  nodes
 }
 
 /// Groups a page's text segments into lines, then lines into paragraphs by vertical gap.
-fn page_paragraphs(page: &PdfPage) -> Vec<String> {
+/// Each paragraph comes with the top of its first line.
+fn page_paragraphs(page: &PdfPage) -> Vec<(f32, String)> {
   let Ok(text) = page.text() else { return Vec::new() };
 
   // (top, bottom, text) per line, top-down.
@@ -111,14 +139,14 @@ fn page_paragraphs(page: &PdfPage) -> Vec<String> {
   heights.sort_by(|a, b| a.total_cmp(b));
   let line_height = heights[heights.len() / 2].max(1.0);
 
-  let mut paragraphs: Vec<String> = Vec::new();
+  let mut paragraphs: Vec<(f32, String)> = Vec::new();
   let mut prev_bottom: Option<f32> = None;
   for (top, bottom, s) in lines {
     let new_para = prev_bottom.is_none_or(|pb| pb - top > line_height * 0.8);
     if new_para {
-      paragraphs.push(s);
+      paragraphs.push((top, s));
     } else {
-      let p = paragraphs.last_mut().unwrap();
+      let p = &mut paragraphs.last_mut().unwrap().1;
       p.push(' ');
       p.push_str(&s);
     }

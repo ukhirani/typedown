@@ -137,7 +137,7 @@ mod tests {
 
   fn book(title: &str) -> Book {
     let ch = |t: &str| Chapter { title: t.into(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: vec![], raw_nodes: vec![] };
-    Book { title: title.into(), chapters: vec![ch("One"), ch("Two")] }
+    Book { title: title.into(), chapters: vec![ch("One"), ch("Two")], images: Vec::new() }
   }
 
   #[test]
