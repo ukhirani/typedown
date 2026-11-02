@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+import type { Node } from '../content'
+import { createChapterSession, statusAt, type ChapterSession } from './typing'
+
+const p = (text: string): Node => ({ type: 'paragraph', text })
+const type = (s: ChapterSession, text: string) => {
+  for (const key of text) s.input({ type: 'key', key })
+}
+const statusesOf = (s: ChapterSession) => {
+  const { statuses } = s.state()
+  return statuses.split('').map((_, i) => statusAt(statuses, i))
+}
+
+describe('type-over', () => {
+  it('fills characters in as they are typed correctly', () => {
+    const s = createChapterSession([p('Hi there.')])
+    type(s, 'Hi')
+    expect(s.state().caret).toBe(2)
+    expect(statusesOf(s).slice(0, 2)).toEqual(['correct', 'correct'])
+  })
+
+  it('auto-fills non-typeable characters as the caret reaches them', () => {
+    const s = createChapterSession([p('(a) b: c_d {e} "f" g—h + ∑')])
+    type(s, 'a b c d e f gh ')
+    const st = s.state()
+    expect(st.caret).toBe(st.target.length)
+    expect(st.complete).toBe(true)
+    for (const ch of '():_{}"—+∑') {
+      expect(statusAt(st.statuses, st.target.indexOf(ch))).toBe('auto')
+    }
+  })
+
+  it('auto-fills leading non-typeable characters immediately', () => {
+    const s = createChapterSession([p('"Quote"')])
+    expect(s.state().caret).toBe(1)
+  })
+
+  it('marks a wrong key as a typo and still advances', () => {
+    const s = createChapterSession([p('cat')])
+    type(s, 'cut')
+    expect(statusesOf(s)).toEqual(['correct', 'typo', 'correct'])
+    expect(s.state().caret).toBe(3)
+  })
+
+  it('requires the basic punctuation to be typed', () => {
+    const s = createChapterSession([p("Yes, it's ok? No!")])
+    type(s, "Yes, it's ok? No!")
+    expect(statusesOf(s).every((x) => x === 'correct')).toBe(true)
+  })
+
+  it('backspaces all the way back through the chapter, past auto-filled characters', () => {
+    const s = createChapterSession([p('ab'), p('(c)')])
+    type(s, 'ab c')
+    expect(s.state().caret).toBe(s.state().target.length)
+    for (let i = 0; i < 10; i++) s.input({ type: 'backspace' })
+    expect(s.state().caret).toBe(0)
+    expect(statusesOf(s).every((x) => x === 'untyped')).toBe(true)
+  })
+
+  it('backspace then retyping replaces a typo', () => {
+    const s = createChapterSession([p('ab')])
+    type(s, 'ax')
+    s.input({ type: 'backspace' })
+    type(s, 'b')
+    expect(statusesOf(s)).toEqual(['correct', 'correct'])
+  })
+
+  it('accepts Space or Enter at the end of a paragraph', () => {
+    for (const key of [' ', 'Enter']) {
+      const s = createChapterSession([p('a'), p('b')])
+      type(s, 'a')
+      s.input({ type: 'key', key })
+      type(s, 'b')
+      expect(statusesOf(s)).toEqual(['correct', 'correct', 'correct'])
+    }
+  })
+
+  it('types headings and ignores blocks and page markers', () => {
+    const s = createChapterSession([
+      { type: 'pageMarker', page: 1 },
+      { type: 'heading', level: 1, text: 'One' },
+      { type: 'block', block: { kind: 'code', text: 'x = 1' } },
+      p('two'),
+    ])
+    const st = s.state()
+    expect(st.target).toBe('One\ntwo')
+    expect(st.segments).toEqual([
+      { nodeIndex: 1, start: 0, end: 3 },
+      { nodeIndex: 3, start: 4, end: 7 },
+    ])
+  })
+
+  it('reports progress over typeable characters, counting typos', () => {
+    const s = createChapterSession([p('ab-cd')])
+    type(s, 'ax')
+    expect(s.state().progress).toBeCloseTo(2 / 4)
+    expect(s.state().complete).toBe(false)
+  })
+
+  it('serializes and resumes at the exact caret', () => {
+    const nodes = [p('hello world')]
+    const a = createChapterSession(nodes)
+    type(a, 'hellx w')
+    const b = createChapterSession(nodes, undefined, a.serialize())
+    expect(b.state()).toEqual(a.state())
+  })
+
+  it('ignores saved state that does not fit the chapter', () => {
+    const s = createChapterSession([p('abc')], undefined, { caret: 9, statuses: 'cc' })
+    expect(s.state().caret).toBe(0)
+  })
+})

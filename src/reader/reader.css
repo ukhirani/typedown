@@ -1,0 +1,24 @@
+.reader-text {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.3rem;
+  line-height: 1.8;
+  padding: 45vh 0;
+}
+
+.reader-text .chapter-title { font-weight: normal; margin-bottom: 2rem; }
+.reader-text p, .reader-text h3 { margin: 0 0 1.2em; }
+
+/* Ghosted until typed. */
+.reader-text .u, .reader-text .s { opacity: 0.32; }
+.reader-text .c, .reader-text .a { opacity: 1; }
+.reader-text .x { color: var(--error); text-decoration: underline; text-decoration-thickness: 1px; }
+
+.reader-text .caret { box-shadow: inset 2px 0 0 var(--fg); }
+.reader-text .caret.end { opacity: 1; }
+
+.reader-scroll {
+  height: 100vh;
+  overflow-y: auto;
+  mask-image: linear-gradient(transparent 0%, black 30%, black 70%, transparent 100%);
+}
+.reader-text .x { background: color-mix(in srgb, var(--error) 15%, transparent); }

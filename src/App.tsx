@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { api } from './api'
 import type { BookSummary, ChapterContent, ChapterSummary } from './content'
+import { Reader } from './reader/Reader'
 import './App.css'
 
 type View = { name: 'library' } | { name: 'book'; book: BookSummary } | { name: 'chapter'; book: BookSummary; chapterId: number }
@@ -75,19 +76,13 @@ function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: () => v
   useEffect(() => void api.getChapter(chapterId).then(setChapter), [chapterId])
   if (!chapter) return null
   return (
-    <main className="page reader">
-      <header className="bar">
-        <button className="link" onClick={onBack}>← Chapters</button>
-      </header>
-      <h2>{chapter.title}</h2>
-      {chapter.nodes.map((n, i) => {
-        switch (n.type) {
-          case 'heading': return <h3 key={i}>{n.text}</h3>
-          case 'paragraph': return <p key={i}>{n.text}</p>
-          case 'pageMarker': return <div key={i} className="page-marker">{n.page}</div>
-          case 'block': return null
-        }
-      })}
-    </main>
+    <>
+      <button className="link back-floating" onClick={onBack}>← Chapters</button>
+      <div className="reader-scroll">
+        <main className="page">
+          <Reader chapter={chapter} />
+        </main>
+      </div>
+    </>
   )
 }
