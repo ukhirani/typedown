@@ -29,3 +29,21 @@
 .progress-bar > div { height: 100%; background: var(--fg); transition: width 0.3s ease; }
 .progress-bar.book > div { opacity: 0.4; }
 .reader-tools { position: fixed; top: 1rem; right: 1.5rem; z-index: 1; display: flex; gap: 1rem; font-size: 0.85rem; opacity: 0.5; font-family: system-ui, sans-serif; }
+
+/* Faint marker where an original PDF page began. */
+.reader-text .page-marker {
+  display: flex; align-items: center; gap: 0.75rem; margin: -0.4em 0 0.8em;
+  font: 0.7rem system-ui, sans-serif; opacity: 0.25; user-select: none;
+}
+.reader-text .page-marker::before, .reader-text .page-marker::after { content: ''; flex: 1; border-top: 1px solid currentColor; }
+
+/* Mini-outline of section headings in the left margin. */
+.outline {
+  position: fixed; top: 50%; left: 1.5rem; transform: translateY(-50%); z-index: 1;
+  display: grid; gap: 0.35rem; max-width: 12rem; max-height: 70vh; overflow-y: auto;
+  font: 0.75rem system-ui, sans-serif; opacity: 0.3; transition: opacity 0.2s ease;
+}
+.outline:hover { opacity: 0.8; }
+.outline .link { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outline .current { font-weight: 600; }
+@media (max-width: 64rem) { .outline { display: none; } }

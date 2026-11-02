@@ -162,3 +162,79 @@ describe('character rules', () => {
     expect(statusesOf(s).every((x) => x === 'correct')).toBe(true)
   })
 })
+
+describe('moving the caret', () => {
+  const move = (s: ChapterSession, to: number) => s.input({ type: 'moveCaret', to })
+
+  it('marks untyped prose jumped past as skipped, keeping typed characters', () => {
+    const s = createChapterSession([p('abcdef')])
+    type(s, 'ax')
+    move(s, 5)
+    expect(s.state().caret).toBe(5)
+    expect(statusesOf(s)).toEqual(['correct', 'typo', 'skipped', 'skipped', 'skipped', 'untyped'])
+  })
+
+  it('excludes skipped prose from progress', () => {
+    const s = createChapterSession([p('abcd')])
+    type(s, 'a')
+    move(s, 3)
+    type(s, 'd')
+    const st = s.state()
+    expect(st.typed).toBe(2)
+    expect(st.total).toBe(4)
+    expect(st.progress).toBeCloseTo(2 / 4)
+    expect(st.complete).toBe(false)
+  })
+
+  it('moves back without changing any status, then overwrites in place', () => {
+    const s = createChapterSession([p('abcd')])
+    type(s, 'axcd')
+    move(s, 1)
+    expect(s.state().caret).toBe(1)
+    expect(statusesOf(s)).toEqual(['correct', 'typo', 'correct', 'correct'])
+    type(s, 'b')
+    expect(statusesOf(s)).toEqual(['correct', 'correct', 'correct', 'correct'])
+    expect(s.state().complete).toBe(true)
+  })
+
+  it('turns skipped text into typed text when typed over', () => {
+    const s = createChapterSession([p('abcd')])
+    move(s, 4)
+    move(s, 0)
+    type(s, 'ab')
+    expect(statusesOf(s)).toEqual(['correct', 'correct', 'skipped', 'skipped'])
+    expect(s.state().typed).toBe(2)
+  })
+
+  it('auto-advances when landing on a non-typeable character', () => {
+    const s = createChapterSession([p('a (b)')])
+    move(s, 2)
+    expect(s.state().caret).toBe(3)
+    expect(statusAt(s.state().statuses, 2)).toBe('auto')
+  })
+
+  it('clamps the target to the chapter', () => {
+    const s = createChapterSession([p('ab')])
+    move(s, 99)
+    expect(s.state().caret).toBe(2)
+    move(s, -5)
+    expect(s.state().caret).toBe(0)
+  })
+
+  it('backspace after a jump steps back to the previous character and makes it untyped', () => {
+    const s = createChapterSession([p('ab cd')])
+    move(s, 3)
+    s.input({ type: 'backspace' })
+    expect(s.state().caret).toBe(2)
+    expect(statusesOf(s)).toEqual(['skipped', 'skipped', 'untyped', 'untyped', 'untyped'])
+  })
+
+  it('survives serialize/resume with skipped prose', () => {
+    const nodes = [p('hello world')]
+    const a = createChapterSession(nodes)
+    type(a, 'he')
+    move(a, 6)
+    const b = createChapterSession(nodes, undefined, a.serialize())
+    expect(b.state()).toEqual(a.state())
+  })
+})
