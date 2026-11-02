@@ -4,11 +4,11 @@
 
 **Blocked by:** 03 (Resume and progress)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Scrolling doesn't move the caret, and typing snaps the view back to the caret
-- [ ] Clicking a character moves the caret there (engine: a move-caret input event)
-- [ ] Prose jumped past is marked skipped and excluded from progress (engine test)
-- [ ] Typing over skipped text turns it into typed text
-- [ ] Faint page markers render between pages
-- [ ] A mini-outline lists the section headings, highlights the current one, and jumps on click
+- [x] Scrolling doesn't move the caret, and typing snaps the view back to the caret
+- [x] Clicking a character moves the caret there (engine: a move-caret input event)
+- [x] Prose jumped past is marked skipped and excluded from progress (engine test)
+- [x] Typing over skipped text turns it into typed text
+- [x] Faint page markers render between pages
+- [x] A mini-outline lists the section headings, highlights the current one, and jumps on click

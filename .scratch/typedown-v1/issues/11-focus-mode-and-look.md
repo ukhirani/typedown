@@ -4,10 +4,10 @@
 
 **Blocked by:** 02 (Type-over core), 04 (Settings screen and character rules)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] All chrome fades on the first keystroke and returns on idle or mouse movement
-- [ ] Smooth animated caret, toggleable in settings
-- [ ] At least four themes (including light and dark), selectable in settings and applied app-wide
-- [ ] Serif, sans and mono reading fonts, selectable in settings
-- [ ] Figure cards follow the theme
+- [x] All chrome fades on the first keystroke and returns on idle or mouse movement
+- [x] Smooth animated caret, toggleable in settings
+- [x] At least four themes (including light and dark), selectable in settings and applied app-wide
+- [x] Serif, sans and mono reading fonts, selectable in settings
+- [x] Figure cards follow the theme
