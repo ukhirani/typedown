@@ -105,6 +105,18 @@ describe('type-over', () => {
     expect(b.state()).toEqual(a.state())
   })
 
+  it('resumes from a stored (JSON) save across nodes, then types on identically', () => {
+    const nodes: Node[] = [{ type: 'heading', level: 1, text: 'One' }, p('"Hi," she said — twice.')]
+    const a = createChapterSession(nodes)
+    type(a, 'One "Hx,')
+    const b = createChapterSession(nodes, undefined, JSON.parse(JSON.stringify(a.serialize())))
+    expect(b.state()).toEqual(a.state())
+    type(a, ' she')
+    type(b, ' she')
+    expect(b.state()).toEqual(a.state())
+    expect(b.state().typed).toBe(a.state().typed)
+  })
+
   it('ignores saved state that does not fit the chapter', () => {
     const s = createChapterSession([p('abc')], undefined, { caret: 9, statuses: 'cc' })
     expect(s.state().caret).toBe(0)

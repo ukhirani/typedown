@@ -1,5 +1,6 @@
 pub mod content;
 pub mod pipeline;
+pub mod progress;
 pub mod store;
 
 use std::path::PathBuf;
@@ -67,7 +68,13 @@ pub fn run() {
       app.manage(Store::open(&data_dir.join("typedown.db"))?);
       Ok(())
     })
-    .invoke_handler(tauri::generate_handler![import_pdf, list_books, list_chapters, get_chapter])
+    .invoke_handler(tauri::generate_handler![
+      import_pdf, list_books, list_chapters, get_chapter,
+      progress::save_typed_state,
+      progress::get_typed_state,
+      progress::list_progress,
+      progress::continue_target,
+    ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
 }
