@@ -3,6 +3,7 @@ import { api } from '../api'
 import type { ChapterContent } from '../content'
 import { createChapterSession, type ChapterSession, type SavedState } from '../engine/typing'
 import { bookCounts, loadBookProgress, progressApi, ratio, resetChapter, saveSession, type Counts } from '../progress/progress'
+import { useFocusMode } from './focus'
 import { Reader } from './Reader'
 
 const SAVE_DELAY_MS = 500
@@ -13,6 +14,7 @@ export function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: 
   const [mine, setMine] = useState<Counts>({ typed: 0, total: 0 })
   const [others, setOthers] = useState<Counts>({ typed: 0, total: 0 })
   const [resets, setResets] = useState(0)
+  useFocusMode()
 
   useEffect(() => {
     let live = true
@@ -60,12 +62,12 @@ export function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: 
   const complete = mine.typed >= mine.total
   return (
     <>
-      <div className="progress-bars" title={`Chapter ${pct(mine)} · Book ${pct(book)}`}>
+      <div className="progress-bars chrome" title={`Chapter ${pct(mine)} · Book ${pct(book)}`}>
         <div className="progress-bar"><div style={{ width: pct(mine) }} /></div>
         <div className="progress-bar book"><div style={{ width: pct(book) }} /></div>
       </div>
-      <button className="link back-floating" onClick={onBack}>← Chapters</button>
-      <div className="reader-tools">
+      <button className="link back-floating chrome" onClick={onBack}>← Chapters</button>
+      <div className="reader-tools chrome">
         {complete && <span className="muted">Complete</span>}
         <button className="link" onClick={(e) => (e.currentTarget.blur(), reset())}>Reset chapter</button>
       </div>

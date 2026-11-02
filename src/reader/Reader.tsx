@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'r
 import type { ChapterContent, Node } from '../content'
 import { createChapterSession, type ChapterSession, type SavedState, type Segment, type TypingState } from '../engine/typing'
 import { useSettings } from '../settings/settings'
+import { Caret } from './Caret'
 import './reader.css'
 
 const STATUS_CLASS: Record<string, string> = { '.': 'u', c: 'c', x: 'x', a: 'a', s: 's' }
@@ -40,7 +41,8 @@ export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; 
   const segmentByNode = new Map(state.segments.map((s) => [s.nodeIndex, s]))
 
   return (
-    <article className="reader-text">
+    <article className={'reader-text' + (settings.smoothCaret ? ' glide' : '')}>
+      {settings.smoothCaret && <Caret position={state.caret} />}
       <h2 className="chapter-title">{chapter.title}</h2>
       {chapter.nodes.map((node, i) => (
         <NodeView key={i} node={node} segment={segmentByNode.get(i)} state={state} />

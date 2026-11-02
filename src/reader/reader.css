@@ -1,5 +1,6 @@
 .reader-text {
-  font-family: Georgia, 'Times New Roman', serif;
+  position: relative;
+  font-family: var(--reading-font);
   font-size: 1.3rem;
   line-height: 1.8;
   padding: 45vh 0;
@@ -9,12 +10,21 @@
 .reader-text p, .reader-text h3 { margin: 0 0 1.2em; }
 
 /* Ghosted until typed. */
-.reader-text .u, .reader-text .s { opacity: 0.32; }
-.reader-text .c, .reader-text .a { opacity: 1; }
+.reader-text .u, .reader-text .s { color: var(--ghost); }
 .reader-text .x { color: var(--error); text-decoration: underline; text-decoration-thickness: 1px; }
 
-.reader-text .caret { box-shadow: inset 2px 0 0 var(--fg); }
-.reader-text .caret.end { opacity: 1; }
+.reader-text:not(.glide) .caret { box-shadow: inset 2px 0 0 var(--accent); }
+
+/* Smooth caret (Caret.tsx): glides between characters, blinks once idle. */
+.caret-glide {
+  position: absolute; top: 0; left: 0; width: 2px; margin-left: -1px;
+  background: var(--accent); border-radius: 1px; pointer-events: none;
+  transition: transform 0.1s ease-out;
+  animation: caret-blink 1s 0.5s infinite;
+}
+.caret-glide.moving { animation: none; }
+@keyframes caret-blink { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .caret-glide { transition: none; } }
 
 .reader-scroll {
   height: 100vh;

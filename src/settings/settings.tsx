@@ -4,12 +4,16 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { defaultSettings as defaultTyping } from '../engine/typing'
+import type { ReadingFont, ThemeName } from '../theme/theme'
 
 export interface AppSettings {
   caseSensitive: boolean
+  theme: ThemeName
+  readingFont: ReadingFont
+  smoothCaret: boolean
 }
 
-export const defaultAppSettings: AppSettings = { ...defaultTyping }
+export const defaultAppSettings: AppSettings = { ...defaultTyping, theme: 'system', readingFont: 'serif', smoothCaret: true }
 
 /** Defaults overlaid with whatever was stored, so new keys pick up their default. */
 export const mergeSettings = (stored: unknown): AppSettings => ({ ...defaultAppSettings, ...(stored && typeof stored === 'object' ? stored : {}) })
