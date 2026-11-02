@@ -56,21 +56,27 @@ export function isTypeable(ch: string): boolean {
   return TYPEABLE_PUNCTUATION.has(ch) || /[\p{L}\p{N}]/u.test(ch)
 }
 
+/** Strips combining marks: é → e, ç → c. */
+const baseLetter = (ch: string) => ch.normalize('NFD').replace(/\p{M}/gu, '')
+
 /** Whether a typed key satisfies the expected target character. */
 export function matches(expected: string, key: string, settings: TypingSettings): boolean {
   if (expected === SEPARATOR) return key === ' ' || key === 'Enter'
   if (expected === key) return true
-  if (!settings.caseSensitive && expected.toLowerCase() === key.toLowerCase()) return true
-  return false
+  if (key === "'" && (expected === '’' || expected === '‘')) return true
+  const base = baseLetter(expected)
+  if (base === key) return true
+  return !settings.caseSensitive && base.toLowerCase() === key.toLowerCase()
 }
 
-/** Flattens typed nodes into the target string and its segments. Whitespace runs collapse to one space. */
+/** Flattens typed nodes into the target string and its segments. Whitespace runs collapse to one space;
+ * ligatures (U+FB00–FB06, e.g. ﬁ) expand to their letters so each target character is one keystroke. */
 export function flatten(nodes: Node[]): { target: string; segments: Segment[] } {
   let target = ''
   const segments: Segment[] = []
   nodes.forEach((node, nodeIndex) => {
     if (node.type !== 'paragraph' && node.type !== 'heading') return
-    const text = node.text.replace(/\s+/g, ' ').trim()
+    const text = node.text.replace(/[ﬀ-ﬆ]/g, (c) => c.normalize('NFKC')).replace(/\s+/g, ' ').trim()
     if (!text) return
     if (target) target += SEPARATOR
     segments.push({ nodeIndex, start: target.length, end: target.length + text.length })

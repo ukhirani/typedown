@@ -110,3 +110,43 @@ describe('type-over', () => {
     expect(s.state().caret).toBe(0)
   })
 })
+
+describe('character rules', () => {
+  it("accepts a straight ' for curly apostrophes", () => {
+    const s = createChapterSession([p('it’s ‘so’')])
+    type(s, "it's 'so'")
+    expect(statusesOf(s).every((x) => x === 'correct')).toBe(true)
+  })
+
+  it('accepts the base letter for an accented letter', () => {
+    const s = createChapterSession([p('café façade naïve')])
+    type(s, 'cafe facade naive')
+    expect(statusesOf(s).every((x) => x === 'correct')).toBe(true)
+  })
+
+  it('still accepts the accented letter itself', () => {
+    const s = createChapterSession([p('é')])
+    type(s, 'é')
+    expect(statusesOf(s)).toEqual(['correct'])
+  })
+
+  it('types ligatures as their component letters', () => {
+    const s = createChapterSession([p('ﬁne ﬂow oﬀ oﬃce baﬄe ﬆ')])
+    expect(s.state().target).toBe('fine flow off office baffle st')
+    type(s, 'fine flow off office baffle st')
+    expect(s.state().complete).toBe(true)
+    expect(statusesOf(s).every((x) => x === 'correct')).toBe(true)
+  })
+
+  it('is case-sensitive by default', () => {
+    const s = createChapterSession([p('Ab')])
+    type(s, 'aB')
+    expect(statusesOf(s)).toEqual(['typo', 'typo'])
+  })
+
+  it('never marks case as a typo when case sensitivity is off', () => {
+    const s = createChapterSession([p('Ab É')], { caseSensitive: false })
+    type(s, 'aB e')
+    expect(statusesOf(s).every((x) => x === 'correct')).toBe(true)
+  })
+})

@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::content::{Book, Chapter, ChapterKind, Node};
@@ -75,6 +75,9 @@ impl Store {
          );",
       )
       .map_err(e)?;
+    conn
+      .execute_batch("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);")
+      .map_err(e)?;
     Ok(Store(Mutex::new(conn)))
   }
 
@@ -132,6 +135,29 @@ impl Store {
   }
 }
 
+/// App settings: one JSON document; the frontend owns its shape and defaults.
+impl Store {
+  pub fn get_settings(&self) -> R<serde_json::Value> {
+    let conn = self.0.lock().unwrap();
+    let json: Option<String> = conn
+      .query_row("SELECT json FROM settings WHERE id = 1", [], |r| r.get(0))
+      .optional()
+      .map_err(e)?;
+    json.map_or(Ok(serde_json::json!({})), |j| serde_json::from_str(&j).map_err(|err| err.to_string()))
+  }
+
+  pub fn set_settings(&self, settings: &serde_json::Value) -> R<()> {
+    let conn = self.0.lock().unwrap();
+    conn
+      .execute(
+        "INSERT INTO settings (id, json) VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET json = excluded.json",
+        [settings.to_string()],
+      )
+      .map_err(e)?;
+    Ok(())
+  }
+}
+
 fn insert_chapter(conn: &Connection, book_id: i64, idx: i64, ch: &Chapter) -> R<()> {
   let nodes = serde_json::to_string(&ch.nodes).map_err(|err| err.to_string())?;
   conn
@@ -141,4 +167,19 @@ fn insert_chapter(conn: &Connection, book_id: i64, idx: i64, ch: &Chapter) -> R<
     )
     .map_err(e)?;
   Ok(())
+}
+
+#[cfg(test)]
+mod settings_tests {
+  use super::Store;
+  use serde_json::json;
+
+  #[test]
+  fn settings_start_empty_and_round_trip() {
+    let store = Store::in_memory().unwrap();
+    assert_eq!(store.get_settings().unwrap(), json!({}));
+    store.set_settings(&json!({ "caseSensitive": false })).unwrap();
+    store.set_settings(&json!({ "caseSensitive": true, "x": 1 })).unwrap();
+    assert_eq!(store.get_settings().unwrap(), json!({ "caseSensitive": true, "x": 1 }));
+  }
 }

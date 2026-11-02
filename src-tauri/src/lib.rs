@@ -48,6 +48,16 @@ fn get_chapter(chapter_id: i64, store: State<'_, Store>) -> Result<ChapterConten
   store.get_chapter(chapter_id)
 }
 
+#[tauri::command]
+fn get_settings(store: State<'_, Store>) -> Result<serde_json::Value, String> {
+  store.get_settings()
+}
+
+#[tauri::command]
+fn set_settings(settings: serde_json::Value, store: State<'_, Store>) -> Result<(), String> {
+  store.set_settings(&settings)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -67,7 +77,7 @@ pub fn run() {
       app.manage(Store::open(&data_dir.join("typedown.db"))?);
       Ok(())
     })
-    .invoke_handler(tauri::generate_handler![import_pdf, list_books, list_chapters, get_chapter])
+    .invoke_handler(tauri::generate_handler![import_pdf, list_books, list_chapters, get_chapter, get_settings, set_settings])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
 }

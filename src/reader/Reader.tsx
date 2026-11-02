@@ -1,13 +1,15 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react'
 import type { ChapterContent, Node } from '../content'
 import { createChapterSession, type Segment, type TypingState } from '../engine/typing'
+import { useSettings } from '../settings/settings'
 import './reader.css'
 
 const STATUS_CLASS: Record<string, string> = { '.': 'u', c: 'c', x: 'x', a: 'a', s: 's' }
 
 /** Type-over reader: renders a chapter and feeds keystrokes to the typing engine. */
 export function Reader({ chapter }: { chapter: ChapterContent }) {
-  const session = useMemo(() => createChapterSession(chapter.nodes), [chapter])
+  const { settings } = useSettings()
+  const session = useMemo(() => createChapterSession(chapter.nodes, settings), [chapter, settings])
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const state = session.state()
 
