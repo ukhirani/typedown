@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { open } from '@tauri-apps/plugin-dialog'
 import { api } from './api'
 import type { BookSummary, ChapterSummary } from './content'
-import { isComplete, loadBookProgress, progressApi, ratio, type ChapterProgress, type ContinueTarget } from './progress/progress'
+import { isComplete, loadBookProgress, ratio, type ChapterProgress } from './progress/progress'
+import { Library } from './library/Library'
 import { ChapterView } from './reader/ChapterView'
 import { SettingsScreen } from './settings/SettingsScreen'
 import { RoughTag } from './RoughTag'
@@ -23,55 +23,6 @@ export default function App() {
       onSettings={() => setView({ name: 'settings' })}
       onContinue={(t) => setView({ name: 'chapter', book: { id: t.bookId, title: t.bookTitle }, chapterId: t.chapterId })}
     />
-  )
-}
-
-function Library({ onOpen, onSettings, onContinue }: { onOpen: (b: BookSummary) => void; onSettings: () => void; onContinue: (t: ContinueTarget) => void }) {
-  const [books, setBooks] = useState<BookSummary[]>([])
-  const [resume, setResume] = useState<ContinueTarget | null>(null)
-  useEffect(() => void progressApi.continueTarget().then(setResume), [])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const refresh = () => api.listBooks().then(setBooks, (e) => setError(String(e)))
-  useEffect(() => void refresh(), [])
-
-  async function importBook() {
-    const path = await open({ filters: [{ name: 'PDF', extensions: ['pdf'] }] })
-    if (typeof path !== 'string') return
-    setBusy(true)
-    setError(null)
-    try {
-      await api.importPdf(path)
-      await refresh()
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <main className="page">
-      <header className="bar">
-        <h1>Library</h1>
-        <span className="actions">
-          <button className="link muted" onClick={onSettings}>Settings</button>
-          <button onClick={importBook} disabled={busy}>{busy ? 'Importing…' : 'Import PDF'}</button>
-        </span>
-      </header>
-      {resume && (
-        <button className="continue" onClick={() => onContinue(resume)}>
-          Continue <em>{resume.bookTitle}</em>, {resume.chapterTitle}
-        </button>
-      )}
-      {error && <p className="error">{error}</p>}
-      {books.length === 0 && !busy && <p className="muted">No books yet. Import a PDF to begin.</p>}
-      <ul className="list">
-        {books.map((b) => (
-          <li key={b.id}><button className="link" onClick={() => onOpen(b)}>{b.title}</button></li>
-        ))}
-      </ul>
-    </main>
   )
 }
 
