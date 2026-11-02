@@ -19,3 +19,5 @@
 .actions { display: flex; align-items: center; gap: 1rem; }
 .continue { display: block; width: 100%; padding: 1rem 1.25rem; margin-bottom: 2rem; font-size: 1.05rem; text-align: left; cursor: pointer; }
 .chapter-mark { margin-left: 0.75rem; font-size: 0.85em; }
+.sound { display: grid; gap: 0.75rem; margin: 2rem 0; }
+.sound h2 { font-size: 1rem; margin: 0; }

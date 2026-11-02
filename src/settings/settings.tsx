@@ -4,12 +4,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { defaultSettings as defaultTyping } from '../engine/typing'
+import { defaultAmbience, type AmbienceSettings } from '../ambience/ambience'
 
-export interface AppSettings {
+export interface AppSettings extends AmbienceSettings {
   caseSensitive: boolean
 }
 
-export const defaultAppSettings: AppSettings = { ...defaultTyping }
+export const defaultAppSettings: AppSettings = { ...defaultTyping, ...defaultAmbience }
 
 /** Defaults overlaid with whatever was stored, so new keys pick up their default. */
 export const mergeSettings = (stored: unknown): AppSettings => ({ ...defaultAppSettings, ...(stored && typeof stored === 'object' ? stored : {}) })

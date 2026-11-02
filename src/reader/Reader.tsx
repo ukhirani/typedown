@@ -3,6 +3,7 @@ import type { ChapterContent, Node } from '../content'
 import { createChapterSession, type ChapterSession, type SavedState, type Segment, type TypingState } from '../engine/typing'
 import { useSettings } from '../settings/settings'
 import { Outline } from './Outline'
+import { playKey, useAmbience } from '../ambience/ambience'
 import './reader.css'
 
 const STATUS_CLASS: Record<string, string> = { '.': 'u', c: 'c', x: 'x', a: 'a', s: 's' }
@@ -13,6 +14,7 @@ export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; 
   const session = useMemo(() => createChapterSession(chapter.nodes, settings, saved), [chapter, settings, saved])
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const state = session.state()
+  useAmbience(settings)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -20,6 +22,7 @@ export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; 
       if (e.key === 'Backspace') session.input({ type: 'backspace' })
       else if (e.key === 'Enter' || e.key.length === 1) session.input({ type: 'key', key: e.key })
       else return
+      playKey(e.key === 'Backspace' ? 'back' : e.key === ' ' || e.key === 'Enter' ? 'space' : 'key')
       e.preventDefault()
       snap.current = 'smooth'
       rerender()
