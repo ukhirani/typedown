@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 pub struct Book {
   pub title: String,
   pub chapters: Vec<Chapter>,
+  /// Embedded images as (file name, PNG bytes), referenced by [Block::Figure]; written beside the database.
+  #[serde(skip)]
+  pub images: Vec<(String, Vec<u8>)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +56,9 @@ pub enum Node {
   Heading { level: u8, text: String },
   Paragraph { text: String },
   Block { block: Block },
+  /// A note on the preceding paragraph. Its marker is not in the paragraph's text; it sits after
+  /// `at` non-whitespace characters of it. Shown on hover, never typed.
+  Footnote { marker: String, at: usize, text: String },
   /// Display only: the original PDF page (1-based) starting here.
   PageMarker { page: u32 },
 }

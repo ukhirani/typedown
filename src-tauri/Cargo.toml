@@ -20,7 +20,7 @@ tauri = { version = "2.12.5", features = ["protocol-asset"] }
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 pdfium-render = "0.9"
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
 reqwest = { version = "0.13", features = ["blocking", "json"] }
 keyring = { version = "3", features = ["windows-native"] }

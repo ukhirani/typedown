@@ -10,10 +10,16 @@ use lopdf::{Bookmark, Document, Object, Stream, dictionary};
 pub struct Page {
   /// Paragraphs; each is a list of lines.
   pub paragraphs: Vec<Vec<&'static str>>,
+  /// Draws a small embedded image before this paragraph.
+  pub image_before: Option<usize>,
 }
 
 pub fn page(paragraphs: Vec<Vec<&'static str>>) -> Page {
-  Page { paragraphs }
+  Page { paragraphs, image_before: None }
+}
+
+pub fn page_with_image(paragraphs: Vec<Vec<&'static str>>, image_before: usize) -> Page {
+  Page { paragraphs, image_before: Some(image_before) }
 }
 
 /// Writes a PDF with the given pages and outline (title, page index) to a temp file.
@@ -23,13 +29,33 @@ pub fn build_pdf(name: &str, title: Option<&str>, pages: &[Page], outline: &[(&s
   let font_id = doc.add_object(dictionary! {
     "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
   });
-  let resources_id = doc.add_object(dictionary! { "Font" => dictionary! { "F1" => font_id } });
+  // A 2x2 RGB image.
+  let image_id = doc.add_object(Stream::new(
+    dictionary! {
+      "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 2,
+      "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+    },
+    vec![255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255],
+  ));
+  let resources_id = doc.add_object(dictionary! {
+    "Font" => dictionary! { "F1" => font_id },
+    "XObject" => dictionary! { "Im1" => image_id },
+  });
 
   let mut page_ids = Vec::new();
   for p in pages {
     let mut ops = vec![Operation::new("BT", vec![]), Operation::new("Tf", vec!["F1".into(), 12.into()])];
     let mut y = 750.0;
-    for para in &p.paragraphs {
+    for (i, para) in p.paragraphs.iter().enumerate() {
+      if p.image_before == Some(i) {
+        ops.push(Operation::new("ET", vec![]));
+        ops.push(Operation::new("q", vec![]));
+        ops.push(Operation::new("cm", vec![100.into(), 0.into(), 0.into(), 50.into(), 72.into(), Object::Real(y - 50.0)]));
+        ops.push(Operation::new("Do", vec!["Im1".into()]));
+        ops.push(Operation::new("Q", vec![]));
+        ops.push(Operation::new("BT", vec![]));
+        y -= 64.0;
+      }
       for line in para {
         ops.push(Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 72.into(), Object::Real(y)]));
         ops.push(Operation::new("Tj", vec![Object::string_literal(*line)]));

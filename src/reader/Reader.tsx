@@ -6,6 +6,7 @@ import { useSettings } from '../settings/settings'
 import { Outline } from './Outline'
 import { playKey, useAmbience } from '../ambience/ambience'
 import { Caret } from './Caret'
+import { BlockView, FootnoteMarker, notesByNode, type Note } from './blocks'
 import './reader.css'
 
 const STATUS_CLASS: Record<string, string> = { '.': 'u', c: 'c', x: 'x', a: 'a', s: 's' }
@@ -68,6 +69,7 @@ export function Reader({ chapter, saved, onChange, onKeystroke }: {
   }
 
   const segmentByNode = new Map(state.segments.map((s) => [s.nodeIndex, s]))
+  const notes = useMemo(() => notesByNode(chapter.nodes), [chapter])
 
   return (
     <>
@@ -76,16 +78,17 @@ export function Reader({ chapter, saved, onChange, onKeystroke }: {
         {settings.smoothCaret && <Caret position={state.caret} />}
         <h2 className="chapter-title">{chapter.title}</h2>
         {chapter.nodes.map((node, i) => (
-          <NodeView key={i} node={node} segment={segmentByNode.get(i)} state={state} />
+          <NodeView key={i} node={node} segment={segmentByNode.get(i)} state={state} notes={notes.get(i)} bookId={chapter.bookId} />
         ))}
       </article>
     </>
   )
 }
 
-function NodeView({ node, segment, state }: { node: Node; segment?: Segment; state: TypingState }) {
+function NodeView({ node, segment, state, notes, bookId }: { node: Node; segment?: Segment; state: TypingState; notes?: Note[]; bookId: number }) {
   if (node.type === 'pageMarker') return <div className="page-marker" aria-label={`Page ${node.page}`}>{node.page}</div>
-  if (node.type === 'block' || !segment) return null
+  if (node.type === 'block') return <BlockView block={node.block} bookId={bookId} />
+  if (node.type === 'footnote' || !segment) return null
   const caret = state.caret >= segment.start && state.caret <= segment.end ? state.caret - segment.start : -1
   const Tag = node.type === 'heading' ? 'h3' : 'p'
   return (
@@ -97,21 +100,25 @@ function NodeView({ node, segment, state }: { node: Node; segment?: Segment; sta
         caret={caret}
         // The separator after this segment is typed too; show its status as a trailing space.
         tail={state.statuses[segment.end]}
+        notes={notes}
       />
     </Tag>
   )
 }
 
 /** Memoised on its slice of statuses, so a keystroke only re-renders the paragraph it touched. */
-const TypedText = memo(function TypedText({ start, text, statuses, caret, tail }: { start: number; text: string; statuses: string; caret: number; tail?: string }) {
+const TypedText = memo(function TypedText({ start, text, statuses, caret, tail, notes }: { start: number; text: string; statuses: string; caret: number; tail?: string; notes?: Note[] }) {
   const spans = []
+  const notesAt = (pos: number) => notes?.filter((n) => n.pos === pos).forEach((n, j) => spans.push(<FootnoteMarker key={`n${pos}-${j}`} note={n} />))
   for (let i = 0; i < text.length; i++) {
+    notesAt(i)
     spans.push(
       <span key={i} data-i={start + i} className={STATUS_CLASS[statuses[i]] + (i === caret ? ' caret' : '')}>
         {text[i]}
       </span>,
     )
   }
+  notesAt(text.length)
   if (caret === text.length) spans.push(<span key="end" data-i={start + text.length} className={'caret end' + (tail === 'x' ? ' x' : '')}>{' '}</span>)
   return <>{spans}</>
 })

@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::content::Node;
+use crate::content::{Block, Node};
 use crate::pipeline::Llm;
 
 pub const MODEL: &str = "gemini-3.6-flash";
@@ -20,7 +20,13 @@ keep the hyphen in real compounds such as \"well-known\").\n\
 - Drop running headers, running footers and page numbers.\n\
 - Mark chapter and section titles as headings (level 1 for the chapter title, 2+ for sections).\n\
 - The source marks page breaks as [page N]. Emit a pageMarker node with that page number at the \
-nearest paragraph boundary, in order. Never put [page N] inside text.";
+nearest paragraph boundary, in order. Never put [page N] inside text.\n\
+- The source marks embedded images as [figure ID]. Emit a figure node with that image ID in its place; \
+if the image has a caption, move the caption text verbatim into the figure's caption.\n\
+- Emit tables as table nodes whose text is a GitHub markdown pipe table, code listings as code nodes, \
+and displayed equations as equation nodes whose text is LaTeX. Keep their wording.\n\
+- Footnotes: remove the note text from the prose and put it, verbatim, in the referencing paragraph's \
+footnotes with its marker. In that paragraph's text replace the marker with [^marker] (e.g. began.[^3]).";
 
 pub struct Gemini {
   key: String,
@@ -42,6 +48,62 @@ struct RawNode {
   text: Option<String>,
   level: Option<u8>,
   page: Option<u32>,
+  image: Option<String>,
+  caption: Option<String>,
+  #[serde(default)]
+  footnotes: Vec<RawFootnote>,
+}
+
+#[derive(Deserialize)]
+struct RawFootnote {
+  marker: String,
+  text: String,
+}
+
+fn to_nodes(raw: Vec<RawNode>) -> Vec<Node> {
+  let mut out = Vec::new();
+  for n in raw {
+    let block = |block| Some(Node::Block { block });
+    let node = match n.kind.as_str() {
+      "heading" => n.text.map(|text| Node::Heading { level: n.level.unwrap_or(1).clamp(1, 6), text }),
+      "paragraph" => {
+        let Some(text) = n.text else { continue };
+        let (text, refs) = split_markers(&text);
+        out.push(Node::Paragraph { text });
+        let mut notes = n.footnotes;
+        for (marker, at) in refs {
+          if let Some(i) = notes.iter().position(|f| f.marker == marker) {
+            out.push(Node::Footnote { marker, at, text: notes.remove(i).text });
+          }
+        }
+        None
+      }
+      "pageMarker" => n.page.map(|page| Node::PageMarker { page }),
+      "figure" => block(Block::Figure { image: n.image.unwrap_or_default(), caption: n.caption.filter(|c| !c.trim().is_empty()) }),
+      "table" => block(Block::Table { markdown: n.text.unwrap_or_default() }),
+      "code" => block(Block::Code { text: n.text.unwrap_or_default() }),
+      "equation" => block(Block::Equation { latex: n.text.unwrap_or_default() }),
+      _ => None,
+    };
+    out.extend(node);
+  }
+  out
+}
+
+/// Removes `[^marker]` references from paragraph text, returning each marker with the number of
+/// non-whitespace characters before it.
+fn split_markers(text: &str) -> (String, Vec<(String, usize)>) {
+  let mut out = String::new();
+  let mut refs = Vec::new();
+  let mut rest = text;
+  while let Some(start) = rest.find("[^") {
+    let Some(len) = rest[start..].find(']') else { break };
+    out.push_str(&rest[..start]);
+    refs.push((rest[start + 2..start + len].to_string(), out.chars().filter(|c| !c.is_whitespace()).count()));
+    rest = &rest[start + len + 1..];
+  }
+  out.push_str(rest);
+  (out, refs)
 }
 
 impl Llm for Gemini {
@@ -54,10 +116,20 @@ impl Llm for Gemini {
           "items": {
             "type": "object",
             "properties": {
-              "type": { "type": "string", "enum": ["heading", "paragraph", "pageMarker"] },
+              "type": { "type": "string", "enum": ["heading", "paragraph", "pageMarker", "figure", "table", "code", "equation"] },
               "text": { "type": "string" },
               "level": { "type": "integer" },
-              "page": { "type": "integer" }
+              "page": { "type": "integer" },
+              "image": { "type": "string" },
+              "caption": { "type": "string" },
+              "footnotes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "marker": { "type": "string" }, "text": { "type": "string" } },
+                  "required": ["marker", "text"]
+                }
+              }
             },
             "required": ["type"]
           }
@@ -99,17 +171,28 @@ impl Llm for Gemini {
       nodes: Vec<RawNode>,
     }
     let out: Out = serde_json::from_str(&text).map_err(|e| format!("Gemini returned malformed JSON: {e}"))?;
-    Ok(
-      out
-        .nodes
-        .into_iter()
-        .filter_map(|n| match n.kind.as_str() {
-          "heading" => Some(Node::Heading { level: n.level.unwrap_or(1).clamp(1, 6), text: n.text? }),
-          "paragraph" => Some(Node::Paragraph { text: n.text? }),
-          "pageMarker" => Some(Node::PageMarker { page: n.page? }),
-          _ => None,
-        })
-        .collect(),
-    )
+    Ok(to_nodes(out.nodes))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn footnote_references_become_footnote_nodes() {
+    let raw: Vec<RawNode> = serde_json::from_value(json!([
+      { "type": "paragraph", "text": "The war began.[^3] It ended.", "footnotes": [{ "marker": "3", "text": "See Smith." }] },
+      { "type": "figure", "image": "p1-1.png", "caption": "" }
+    ]))
+    .unwrap();
+    assert_eq!(
+      to_nodes(raw),
+      [
+        Node::Paragraph { text: "The war began. It ended.".into() },
+        Node::Footnote { marker: "3".into(), at: 12, text: "See Smith.".into() },
+        Node::Block { block: Block::Figure { image: "p1-1.png".into(), caption: None } },
+      ]
+    );
   }
 }

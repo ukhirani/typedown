@@ -116,7 +116,7 @@ mod tests {
   fn records_and_lists_sessions_with_book_titles() {
     let store = Store::in_memory().unwrap();
     let ch = Chapter { title: "One".into(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: vec![], raw_nodes: vec![] };
-    let book_id = store.insert_book(&Book { title: "B".into(), chapters: vec![ch] }, "b.pdf").unwrap();
+    let book_id = store.insert_book(&Book { title: "B".into(), chapters: vec![ch], images: vec![] }, "b.pdf").unwrap();
     let s = |started_at| SessionStats { started_at, ended_at: started_at + 60_000, active_ms: 50_000, chars: 300, correct: 290, keystrokes: 310, wpm: 69.6, accuracy: 0.935 };
     store.record_session(book_id, 7, &s(2_000)).unwrap();
     store.record_session(999, 8, &s(1_000)).unwrap();

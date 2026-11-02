@@ -12,6 +12,8 @@ export type Node =
   | { type: 'heading'; level: number; text: string }
   | { type: 'paragraph'; text: string }
   | { type: 'block'; block: Block }
+  /** A note on the preceding paragraph; its marker sits after `at` non-whitespace characters of it. Never typed. */
+  | { type: 'footnote'; marker: string; at: number; text: string }
   | { type: 'pageMarker'; page: number }
 
 export interface BookSummary {

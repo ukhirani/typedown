@@ -48,11 +48,19 @@ async fn import_pdf(path: String, app: tauri::AppHandle, store: State<'_, Store>
     .await
     .map_err(|e| e.to_string())??;
   let id = store.insert_book(&book, &path)?;
+  save_images(&app, id, &book.images)?;
   // A missing cover only costs the shelf its picture.
   if let Err(err) = library::render_cover(Path::new(&path), &library::cover_path(&library::data_dir(&app)?, id)) {
     log::warn!("cover for book {id}: {err}");
   }
   Ok(id)
+}
+
+/// Writes a book's embedded images to `<app data>/images/<book id>/`, where Figure blocks point.
+fn save_images(app: &tauri::AppHandle, book_id: i64, images: &[(String, Vec<u8>)]) -> Result<(), String> {
+  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("images").join(book_id.to_string());
+  std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  images.iter().try_for_each(|(name, png)| std::fs::write(dir.join(name), png)).map_err(|e| format!("cannot save images: {e}"))
 }
 
 /// Re-runs Cleanup for one chapter from its stored parsed source.

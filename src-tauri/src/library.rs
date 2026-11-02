@@ -98,8 +98,8 @@ mod tests {
   fn removing_a_book_deletes_its_rows_and_files() {
     let store = Store::in_memory().unwrap();
     let ch = |t: &str| Chapter { title: t.into(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: vec![], raw_nodes: vec![] };
-    let keep = store.insert_book(&Book { title: "Keep".into(), chapters: vec![ch("K")] }, "k.pdf").unwrap();
-    let id = store.insert_book(&Book { title: "Gone".into(), chapters: vec![ch("One"), ch("Two")] }, "g.pdf").unwrap();
+    let keep = store.insert_book(&Book { title: "Keep".into(), chapters: vec![ch("K")], images: vec![] }, "k.pdf").unwrap();
+    let id = store.insert_book(&Book { title: "Gone".into(), chapters: vec![ch("One"), ch("Two")], images: vec![] }, "g.pdf").unwrap();
     let first = store.list_progress(id).unwrap()[0].chapter_id;
     store.save_typed_state(first, &SavedState { caret: 2, statuses: "cc".into() }, 2, 9).unwrap();
     assert_eq!(store.book_progress().unwrap().iter().find(|p| p.book_id == id), Some(&BookProgress { book_id: id, typed: 2, total: 9, uncounted: 1 }));

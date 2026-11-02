@@ -4,8 +4,8 @@ mod support;
 
 use std::sync::Mutex;
 
-use support::{build_pdf, page};
-use typedown_lib::content::{ChapterKind, Node};
+use support::{build_pdf, page, page_with_image};
+use typedown_lib::content::{Block, ChapterKind, Node};
 use typedown_lib::pipeline::{self, Clients, Llm, Ocr};
 
 struct Unused;
@@ -93,6 +93,39 @@ fn cleanup_error_gives_a_rough_chapter_with_the_reason() {
   assert!(ch.rough);
   assert_eq!(ch.rough_reason.as_deref(), Some("The Gemini API key is invalid."));
   assert_eq!(ch.nodes, ch.raw_nodes);
+}
+
+#[test]
+fn embedded_images_become_figures_and_cleanup_tags_blocks() {
+  let pdf = build_pdf(
+    "blocks",
+    None,
+    &[page_with_image(vec![vec!["Intro text."], vec!["Figure 1. A dot."], vec!["Name Age"], vec!["Ann 30"], vec!["After the table."]], 1)],
+    &[],
+  );
+  let figure = |caption: Option<&str>| Node::Block { block: Block::Figure { image: "p1-1.png".into(), caption: caption.map(Into::into) } };
+  let table = Node::Block { block: Block::Table { markdown: "| Name | Age |\n|---|---|\n| Ann | 30 |".into() } };
+  let llm = Fake::new(Ok(vec![
+    Node::PageMarker { page: 1 },
+    para("Intro text."),
+    figure(Some("Figure 1. A dot.")),
+    table.clone(),
+    para("After the table."),
+  ]));
+  let book = pipeline::import(&pdf, &Clients { ocr: &Unused, llm: &llm }).unwrap();
+
+  // The image is extracted as a PNG and placed in reading order in the parsed source.
+  assert_eq!(book.images.len(), 1);
+  assert_eq!(book.images[0].0, "p1-1.png");
+  assert!(book.images[0].1.starts_with(b"\x89PNG"));
+  let ch = &book.chapters[0];
+  assert_eq!(ch.raw_nodes[1..3], [para("Intro text."), figure(None)]);
+  assert!(llm.seen.lock().unwrap()[0].contains("Intro text.\n\n[figure p1-1.png]\n\nFigure 1. A dot."));
+
+  // Caption and table text moved into blocks without making the chapter rough.
+  assert!(!ch.rough, "{:?}", ch.rough_reason);
+  assert!(ch.nodes.contains(&figure(Some("Figure 1. A dot."))) && ch.nodes.contains(&table));
+  assert_eq!(paragraphs(&ch.nodes), ["Intro text.", "After the table."]);
 }
 
 fn paragraphs(nodes: &[Node]) -> Vec<String> {

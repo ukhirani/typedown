@@ -21,7 +21,7 @@
     ],
     "security": {
       "csp": null,
-      "assetProtocol": { "enable": true, "scope": ["$APPDATA/covers/**"] }
+      "assetProtocol": { "enable": true, "scope": ["$APPDATA/covers/**", "$APPDATA/images/**"] }
     }
   },
   "bundle": {

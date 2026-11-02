@@ -90,6 +90,21 @@ describe('type-over', () => {
     ])
   })
 
+  it('passes every block and footnote: they never count toward typeable characters', () => {
+    const s = createChapterSession([
+      p('Go.'),
+      { type: 'footnote', marker: '1', at: 3, text: 'A note that is never typed.' },
+      { type: 'block', block: { kind: 'figure', image: 'p1-1.png', caption: 'Figure 1. A dot.' } },
+      { type: 'block', block: { kind: 'table', markdown: '| a | b |\n|---|---|\n| 1 | 2 |' } },
+      { type: 'block', block: { kind: 'equation', latex: 'x^2' } },
+      p('On'),
+    ])
+    expect(s.state().total).toBe('Go.\nOn'.length)
+    type(s, 'Go. On')
+    expect(s.state().complete).toBe(true)
+    expect(s.state().caret).toBe(s.state().target.length)
+  })
+
   it('reports progress over typeable characters, counting typos', () => {
     const s = createChapterSession([p('ab-cd')])
     type(s, 'ax')

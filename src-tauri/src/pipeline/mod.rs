@@ -4,6 +4,7 @@
 //! so tests can fake them.
 
 mod cleanup;
+mod images;
 mod parse;
 
 use std::path::Path;
