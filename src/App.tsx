@@ -6,12 +6,14 @@ import { isComplete, loadBookProgress, progressApi, ratio, type ChapterProgress,
 import { ChapterView } from './reader/ChapterView'
 import { SettingsScreen } from './settings/SettingsScreen'
 import { RoughTag } from './RoughTag'
+import { useLook } from './theme/theme'
 import './App.css'
 
 type View = { name: 'library' } | { name: 'settings' } | { name: 'book'; book: BookSummary } | { name: 'chapter'; book: BookSummary; chapterId: number }
 
 export default function App() {
   const [view, setView] = useState<View>({ name: 'library' })
+  useLook()
   if (view.name === 'book') return <BookView book={view.book} onBack={() => setView({ name: 'library' })} onOpen={(chapterId) => setView({ name: 'chapter', book: view.book, chapterId })} />
   if (view.name === 'chapter') return <ChapterView chapterId={view.chapterId} onBack={() => setView({ name: 'book', book: view.book })} />
   if (view.name === 'settings') return <SettingsScreen onBack={() => setView({ name: 'library' })} />

@@ -4,6 +4,7 @@ import { createChapterSession, type ChapterSession, type SavedState, type Segmen
 import { useSettings } from '../settings/settings'
 import { Outline } from './Outline'
 import { playKey, useAmbience } from '../ambience/ambience'
+import { Caret } from './Caret'
 import './reader.css'
 
 const STATUS_CLASS: Record<string, string> = { '.': 'u', c: 'c', x: 'x', a: 'a', s: 's' }
@@ -60,7 +61,8 @@ export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; 
   return (
     <>
       <Outline nodes={chapter.nodes} segments={state.segments} caret={state.caret} />
-      <article className="reader-text" onClick={onClick}>
+      <article className={'reader-text' + (settings.smoothCaret ? ' glide' : '')} onClick={onClick}>
+        {settings.smoothCaret && <Caret position={state.caret} />}
         <h2 className="chapter-title">{chapter.title}</h2>
         {chapter.nodes.map((node, i) => (
           <NodeView key={i} node={node} segment={segmentByNode.get(i)} state={state} />
