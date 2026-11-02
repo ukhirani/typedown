@@ -10,10 +10,16 @@ use lopdf::{Bookmark, Document, Object, Stream, dictionary};
 pub struct Page {
   /// Paragraphs; each is a list of lines.
   pub paragraphs: Vec<Vec<&'static str>>,
+  /// An image-only page, like a scan: no text layer.
+  pub scanned: bool,
 }
 
 pub fn page(paragraphs: Vec<Vec<&'static str>>) -> Page {
-  Page { paragraphs }
+  Page { paragraphs, scanned: false }
+}
+
+pub fn scanned_page() -> Page {
+  Page { paragraphs: vec![], scanned: true }
 }
 
 /// Writes a PDF with the given pages and outline (title, page index) to a temp file.
@@ -23,11 +29,22 @@ pub fn build_pdf(name: &str, title: Option<&str>, pages: &[Page], outline: &[(&s
   let font_id = doc.add_object(dictionary! {
     "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
   });
-  let resources_id = doc.add_object(dictionary! { "Font" => dictionary! { "F1" => font_id } });
+  let image_id = doc.add_object(Stream::new(
+    dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 2, "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8 },
+    vec![0, 255, 255, 0],
+  ));
+  let resources_id = doc.add_object(dictionary! { "Font" => dictionary! { "F1" => font_id }, "XObject" => dictionary! { "Im1" => image_id } });
 
   let mut page_ids = Vec::new();
   for p in pages {
-    let mut ops = vec![Operation::new("BT", vec![]), Operation::new("Tf", vec!["F1".into(), 12.into()])];
+    let scan = || vec![
+      Operation::new("q", vec![]),
+      Operation::new("cm", vec![468.into(), 0.into(), 0.into(), 648.into(), 72.into(), 72.into()]),
+      Operation::new("Do", vec!["Im1".into()]),
+      Operation::new("Q", vec![]),
+    ];
+    let mut ops = if p.scanned { scan() } else { vec![] };
+    ops.extend([Operation::new("BT", vec![]), Operation::new("Tf", vec!["F1".into(), 12.into()])]);
     let mut y = 750.0;
     for para in &p.paragraphs {
       for line in para {

@@ -84,7 +84,8 @@ impl Store {
            nodes TEXT NOT NULL,
            rough_reason TEXT,
            raw_nodes TEXT NOT NULL DEFAULT '[]',
-           status TEXT NOT NULL DEFAULT 'done'
+           status TEXT NOT NULL DEFAULT 'done',
+           ocr_pages TEXT NOT NULL DEFAULT '[]'
          );",
       )
       .map_err(e)?;
@@ -109,6 +110,13 @@ impl Store {
       conn
         .execute_batch("ALTER TABLE chapters ADD COLUMN status TEXT NOT NULL DEFAULT 'done'; UPDATE chapters SET status = 'rough' WHERE rough;")
         .map_err(e)?;
+    }
+    // ...and before OCR (ticket 09) lack the pages still to OCR.
+    let has_ocr: bool = conn
+      .query_row("SELECT COUNT(*) FROM pragma_table_info('chapters') WHERE name = 'ocr_pages'", [], |r| r.get(0))
+      .map_err(e)?;
+    if !has_ocr {
+      conn.execute_batch("ALTER TABLE chapters ADD COLUMN ocr_pages TEXT NOT NULL DEFAULT '[]';").map_err(e)?;
     }
     conn
       .execute_batch("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);")
@@ -177,24 +185,34 @@ impl Store {
   /// A stored chapter as the pipeline sees it.
   pub fn load_chapter(&self, chapter_id: i64) -> R<Chapter> {
     let conn = self.0.lock().unwrap();
-    let (title, kind, rough, rough_reason, nodes, raw): (String, String, bool, Option<String>, String, String) = conn
-      .query_row("SELECT title, kind, rough, rough_reason, nodes, raw_nodes FROM chapters WHERE id = ?1", [chapter_id], |r| {
-        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+    type Row = (String, String, bool, Option<String>, String, String, String);
+    let (title, kind, rough, rough_reason, nodes, raw, ocr): Row = conn
+      .query_row("SELECT title, kind, rough, rough_reason, nodes, raw_nodes, ocr_pages FROM chapters WHERE id = ?1", [chapter_id], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
       })
       .map_err(e)?;
-    let json = |s: &str| serde_json::from_str(s).map_err(|err| err.to_string());
-    Ok(Chapter { title, kind: ChapterKind::parse(&kind), rough, rough_reason, nodes: json(&nodes)?, raw_nodes: json(&raw)? })
+    let err = |err: serde_json::Error| err.to_string();
+    Ok(Chapter {
+      title,
+      kind: ChapterKind::parse(&kind),
+      rough,
+      rough_reason,
+      nodes: serde_json::from_str(&nodes).map_err(err)?,
+      raw_nodes: serde_json::from_str(&raw).map_err(err)?,
+      ocr_pages: serde_json::from_str(&ocr).map_err(err)?,
+    })
   }
 
   /// Stores a chapter after Cleanup and marks it `done` or `rough`.
   pub fn save_cleaned(&self, chapter_id: i64, ch: &Chapter) -> R<()> {
     let json = |n: &[Node]| serde_json::to_string(n).map_err(|err| err.to_string());
     let (nodes, raw) = (json(&ch.nodes)?, json(&ch.raw_nodes)?);
+    let ocr = serde_json::to_string(&ch.ocr_pages).map_err(|err| err.to_string())?;
     let conn = self.0.lock().unwrap();
     conn
       .execute(
-        "UPDATE chapters SET nodes = ?2, raw_nodes = ?3, rough = ?4, rough_reason = ?5, status = ?6 WHERE id = ?1",
-        params![chapter_id, nodes, raw, ch.rough, ch.rough_reason, if ch.rough { "rough" } else { "done" }],
+        "UPDATE chapters SET nodes = ?2, raw_nodes = ?3, rough = ?4, rough_reason = ?5, status = ?6, ocr_pages = ?7 WHERE id = ?1",
+        params![chapter_id, nodes, raw, ch.rough, ch.rough_reason, if ch.rough { "rough" } else { "done" }, ocr],
       )
       .map_err(e)?;
     Ok(())
@@ -254,10 +272,11 @@ impl Store {
 fn insert_chapter(conn: &Connection, book_id: i64, idx: i64, ch: &Chapter) -> R<()> {
   let nodes = serde_json::to_string(&ch.nodes).map_err(|err| err.to_string())?;
   let raw_nodes = serde_json::to_string(&ch.raw_nodes).map_err(|err| err.to_string())?;
+  let ocr_pages = serde_json::to_string(&ch.ocr_pages).map_err(|err| err.to_string())?;
   conn
     .execute(
-      "INSERT INTO chapters (book_id, idx, title, kind, rough, rough_reason, nodes, raw_nodes, status) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending')",
-      params![book_id, idx, ch.title, ch.kind.as_str(), ch.rough, ch.rough_reason, nodes, raw_nodes],
+      "INSERT INTO chapters (book_id, idx, title, kind, rough, rough_reason, nodes, raw_nodes, ocr_pages, status) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending')",
+      params![book_id, idx, ch.title, ch.kind.as_str(), ch.rough, ch.rough_reason, nodes, raw_nodes, ocr_pages],
     )
     .map_err(e)?;
   Ok(())

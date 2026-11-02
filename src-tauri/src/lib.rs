@@ -1,6 +1,7 @@
 pub mod content;
 pub mod gemini;
 pub mod keys;
+pub mod mistral;
 pub mod pipeline;
 pub mod progress;
 pub mod store;
@@ -14,12 +15,19 @@ use content::Node;
 use pipeline::{Clients, Llm, Ocr};
 use store::{BookSummary, ChapterContent, ChapterSummary, Store};
 
-/// Placeholder OCR until ticket 09.
-struct Unconfigured;
+/// Stands in for Mistral when no key is stored, so chapters with scanned pages come out rough.
+struct NoOcrKey;
 
-impl Ocr for Unconfigured {
+impl Ocr for NoOcrKey {
   fn ocr(&self, _: &[u8]) -> Result<String, String> {
-    Err("OCR is not configured".into())
+    Err("No Mistral API key is set. Add one in Settings, then Retry.".into())
+  }
+}
+
+fn ocr() -> Box<dyn Ocr> {
+  match keys::get("mistral") {
+    Some(key) => Box::new(mistral::Mistral::new(key)),
+    None => Box::new(NoOcrKey),
   }
 }
 
@@ -54,8 +62,8 @@ async fn import_pdf(path: String, app: AppHandle, store: State<'_, Store>) -> Re
 /// `import-progress` with the book id whenever a chapter's status changes.
 fn spawn_import(app: AppHandle, book_ids: Vec<i64>) {
   std::thread::spawn(move || {
-    let llm = llm();
-    let clients = Clients { ocr: &Unconfigured, llm: llm.as_ref() };
+    let (ocr, llm) = (ocr(), llm());
+    let clients = Clients { ocr: ocr.as_ref(), llm: llm.as_ref() };
     let store = app.state::<Store>();
     for book_id in book_ids {
       let emit = |_| {
@@ -68,13 +76,14 @@ fn spawn_import(app: AppHandle, book_ids: Vec<i64>) {
   });
 }
 
-/// Re-runs Cleanup for one chapter from its stored parsed source.
+/// Re-runs OCR for pages still missing it, then Cleanup, for one chapter from its stored source.
 #[tauri::command]
 async fn retry_cleanup(chapter_id: i64, store: State<'_, Store>) -> Result<(), String> {
   let mut ch = store.load_chapter(chapter_id)?;
+  let pdf = PathBuf::from(store.source_path(store.get_chapter(chapter_id)?.book_id)?);
   let ch = tauri::async_runtime::spawn_blocking(move || {
-    let llm = llm();
-    pipeline::clean(&mut ch, &Clients { ocr: &Unconfigured, llm: llm.as_ref() });
+    let (ocr, llm) = (ocr(), llm());
+    pipeline::clean(&pdf, &mut ch, &Clients { ocr: ocr.as_ref(), llm: llm.as_ref() });
     ch
   })
   .await
