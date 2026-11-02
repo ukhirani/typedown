@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'r
 import type { ChapterContent, Node } from '../content'
 import { createChapterSession, type ChapterSession, type SavedState, type Segment, type TypingState } from '../engine/typing'
 import { useSettings } from '../settings/settings'
+import { Outline } from './Outline'
 import './reader.css'
 
 const STATUS_CLASS: Record<string, string> = { '.': 'u', c: 'c', x: 'x', a: 'a', s: 's' }
@@ -20,6 +21,7 @@ export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; 
       else if (e.key === 'Enter' || e.key.length === 1) session.input({ type: 'key', key: e.key })
       else return
       e.preventDefault()
+      snap.current = 'smooth'
       rerender()
       onChange?.(session)
     }
@@ -27,36 +29,53 @@ export function Reader({ chapter, saved, onChange }: { chapter: ChapterContent; 
     return () => window.removeEventListener('keydown', onKey)
   }, [session, onChange])
 
-  // Keep the caret line vertically centred; only scroll when the caret changes line.
-  const lastTop = useRef<number | null>(null)
+  // Centre the caret line on open and after typing (snapping back if the reader scrolled away);
+  // free scrolling and clicks never re-centre.
+  const snap = useRef<ScrollBehavior | null>('instant')
   useLayoutEffect(() => {
+    const behavior = snap.current
+    snap.current = null
     const caret = document.querySelector<HTMLElement>('.reader-text .caret')
-    if (!caret || caret.offsetTop === lastTop.current) return
-    const smooth = lastTop.current !== null
-    lastTop.current = caret.offsetTop
-    caret.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'instant' })
+    if (!behavior || !caret) return
+    const r = caret.getBoundingClientRect()
+    if (behavior === 'smooth' && Math.abs(r.top + r.height / 2 - window.innerHeight / 2) < r.height / 2) return
+    caret.scrollIntoView({ block: 'center', behavior })
   })
+
+  // Clicking a character moves the caret there; each span carries its target index.
+  const onClick = (e: { target: EventTarget }) => {
+    if (!window.getSelection()?.isCollapsed) return
+    const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i
+    if (i === undefined) return
+    session.input({ type: 'moveCaret', to: Number(i) })
+    rerender()
+    onChange?.(session)
+  }
 
   const segmentByNode = new Map(state.segments.map((s) => [s.nodeIndex, s]))
 
   return (
-    <article className="reader-text">
-      <h2 className="chapter-title">{chapter.title}</h2>
-      {chapter.nodes.map((node, i) => (
-        <NodeView key={i} node={node} segment={segmentByNode.get(i)} state={state} />
-      ))}
-    </article>
+    <>
+      <Outline nodes={chapter.nodes} segments={state.segments} caret={state.caret} />
+      <article className="reader-text" onClick={onClick}>
+        <h2 className="chapter-title">{chapter.title}</h2>
+        {chapter.nodes.map((node, i) => (
+          <NodeView key={i} node={node} segment={segmentByNode.get(i)} state={state} />
+        ))}
+      </article>
+    </>
   )
 }
 
 function NodeView({ node, segment, state }: { node: Node; segment?: Segment; state: TypingState }) {
-  if (node.type === 'pageMarker') return <div className="page-marker">{node.page}</div>
+  if (node.type === 'pageMarker') return <div className="page-marker" aria-label={`Page ${node.page}`}>{node.page}</div>
   if (node.type === 'block' || !segment) return null
   const caret = state.caret >= segment.start && state.caret <= segment.end ? state.caret - segment.start : -1
   const Tag = node.type === 'heading' ? 'h3' : 'p'
   return (
-    <Tag>
+    <Tag data-node={segment.nodeIndex}>
       <TypedText
+        start={segment.start}
         text={state.target.slice(segment.start, segment.end)}
         statuses={state.statuses.slice(segment.start, segment.end)}
         caret={caret}
@@ -68,15 +87,15 @@ function NodeView({ node, segment, state }: { node: Node; segment?: Segment; sta
 }
 
 /** Memoised on its slice of statuses, so a keystroke only re-renders the paragraph it touched. */
-const TypedText = memo(function TypedText({ text, statuses, caret, tail }: { text: string; statuses: string; caret: number; tail?: string }) {
+const TypedText = memo(function TypedText({ start, text, statuses, caret, tail }: { start: number; text: string; statuses: string; caret: number; tail?: string }) {
   const spans = []
   for (let i = 0; i < text.length; i++) {
     spans.push(
-      <span key={i} className={STATUS_CLASS[statuses[i]] + (i === caret ? ' caret' : '')}>
+      <span key={i} data-i={start + i} className={STATUS_CLASS[statuses[i]] + (i === caret ? ' caret' : '')}>
         {text[i]}
       </span>,
     )
   }
-  if (caret === text.length) spans.push(<span key="end" className={'caret end' + (tail === 'x' ? ' x' : '')}>{' '}</span>)
+  if (caret === text.length) spans.push(<span key="end" data-i={start + text.length} className={'caret end' + (tail === 'x' ? ' x' : '')}>{' '}</span>)
   return <>{spans}</>
 })

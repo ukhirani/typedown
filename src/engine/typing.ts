@@ -13,7 +13,8 @@ export interface TypingSettings {
 
 export const defaultSettings: TypingSettings = { caseSensitive: true }
 
-export type InputEvent = { type: 'key'; key: string } | { type: 'backspace' }
+/** `moveCaret` jumps to a target index (e.g. a click); untyped characters jumped forward past become skipped. */
+export type InputEvent = { type: 'key'; key: string } | { type: 'backspace' } | { type: 'moveCaret'; to: number }
 
 /** Where a typed node's text sits in the flat target: [start, end). */
 export interface Segment {
@@ -119,6 +120,13 @@ export function createChapterSession(nodes: Node[], settings: TypingSettings = d
         if (i < 0) return
         for (let j = i; j < caret; j++) statuses[j] = STATUS_CODES.untyped
         caret = i
+        return
+      }
+      if (event.type === 'moveCaret') {
+        const to = Math.max(0, Math.min(target.length, event.to))
+        for (; caret < to; caret++) if (statuses[caret] === STATUS_CODES.untyped) statuses[caret] = STATUS_CODES.skipped
+        caret = to
+        autoFill()
         return
       }
       if (caret >= target.length) return
