@@ -4,11 +4,11 @@
 
 **Blocked by:** 02 (Type-over core)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `serialize()` → save → reload → `createChapterSession(..., savedState)` resumes at the exact caret with identical per-character status (engine test)
-- [ ] Typed state is saved to SQLite on every change, debounced, and survives an app restart
-- [ ] Chapter and book progress are computed by the engine and shown as a subtle bar
-- [ ] A chapter is marked complete when all its typeable characters are typed
-- [ ] Reset chapter clears its typed state and its progress
-- [ ] "Continue" on the library opens the most recently typed chapter at its caret
+- [x] `serialize()` → save → reload → `createChapterSession(..., savedState)` resumes at the exact caret with identical per-character status (engine test)
+- [x] Typed state is saved to SQLite on every change, debounced, and survives an app restart
+- [x] Chapter and book progress are computed by the engine and shown as a subtle bar
+- [x] A chapter is marked complete when all its typeable characters are typed
+- [x] Reset chapter clears its typed state and its progress
+- [x] "Continue" on the library opens the most recently typed chapter at its caret

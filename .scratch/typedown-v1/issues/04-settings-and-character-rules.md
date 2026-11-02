@@ -4,10 +4,10 @@
 
 **Blocked by:** 02 (Type-over core)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A settings screen exists and settings persist in SQLite
-- [ ] A case-sensitivity toggle, default on; with it off, case never causes a typo (engine test)
-- [ ] `'` is accepted for `’` and `‘` (engine test)
-- [ ] The base letter is accepted for an accented letter (engine test)
-- [ ] Ligature characters are typed as their component letters (engine test)
+- [x] A settings screen exists and settings persist in SQLite
+- [x] A case-sensitivity toggle, default on; with it off, case never causes a typo (engine test)
+- [x] `'` is accepted for `’` and `‘` (engine test)
+- [x] The base letter is accepted for an accented letter (engine test)
+- [x] Ligature characters are typed as their component letters (engine test)

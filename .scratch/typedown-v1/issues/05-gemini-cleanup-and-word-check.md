@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 (Walking skeleton), 04 (Settings screen and character rules)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Gemini API key field in settings, stored via the OS keychain
-- [ ] Cleanup runs once per chapter and produces structured nodes
-- [ ] A pipeline test with a fake LLM shows headers, footers and page numbers removed and hyphens rejoined
-- [ ] A pipeline test with a fake LLM that rewords text produces a rough chapter containing the raw parsed text
-- [ ] A pipeline test with a fake LLM error produces a rough chapter
-- [ ] Rough chapters are marked in the chapter list and offer a Retry that re-runs cleanup
-- [ ] A missing or invalid key shows a clear message explaining why chapters are rough
+- [x] Gemini API key field in settings, stored via the OS keychain
+- [x] Cleanup runs once per chapter and produces structured nodes
+- [x] A pipeline test with a fake LLM shows headers, footers and page numbers removed and hyphens rejoined
+- [x] A pipeline test with a fake LLM that rewords text produces a rough chapter containing the raw parsed text
+- [x] A pipeline test with a fake LLM error produces a rough chapter
+- [x] Rough chapters are marked in the chapter list and offer a Retry that re-runs cleanup
+- [x] A missing or invalid key shows a clear message explaining why chapters are rough
