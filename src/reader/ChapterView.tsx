@@ -5,7 +5,7 @@ import { createChapterSession, type ChapterSession, type SavedState } from '../e
 import { createSessionTracker, END_MS, type Keystroke, type SessionStats } from '../engine/session'
 import { sessionsApi } from '../history/history'
 import { useSettings } from '../settings/settings'
-import { bookCounts, loadBookProgress, progressApi, ratio, resetChapter, saveSession, type Counts } from '../progress/progress'
+import { bookCounts, inBookProgress, loadBookProgress, progressApi, ratio, resetChapter, saveSession, type Counts } from '../progress/progress'
 import { useFocusMode } from './focus'
 import { Reader } from './Reader'
 
@@ -16,6 +16,8 @@ export function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: 
   const [loaded, setLoaded] = useState<{ chapter: ChapterContent; saved?: SavedState } | null>(null)
   const [mine, setMine] = useState<Counts>({ typed: 0, total: 0 })
   const [others, setOthers] = useState<Counts>({ typed: 0, total: 0 })
+  // Whether this chapter counts toward book progress (front/back matter may not).
+  const [counted, setCounted] = useState(true)
   const [resets, setResets] = useState(0)
   const { settings } = useSettings()
   useFocusMode()
@@ -26,10 +28,12 @@ export function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: 
       if (!live) return
       setLoaded({ chapter, saved: saved ?? undefined })
       setMine(createChapterSession(chapter.nodes, undefined, saved ?? undefined).state())
-      loadBookProgress(chapter.bookId).then((rows) => live && setOthers(bookCounts(rows, (p) => p.chapterId !== chapterId)))
+      const counts = inBookProgress(settings.matterInProgress)
+      setCounted(counts(chapter))
+      loadBookProgress(chapter.bookId).then((rows) => live && setOthers(bookCounts(rows, (p) => p.chapterId !== chapterId && counts(p))))
     })
     return () => void (live = false)
-  }, [chapterId])
+  }, [chapterId, settings.matterInProgress])
 
   // Debounced save; flushed when leaving the chapter.
   const pending = useRef<ChapterSession | null>(null)
@@ -82,7 +86,7 @@ export function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: 
   }
 
   if (!loaded) return null
-  const book = { typed: others.typed + mine.typed, total: others.total + mine.total }
+  const book = counted ? { typed: others.typed + mine.typed, total: others.total + mine.total } : others
   const complete = mine.typed >= mine.total
   return (
     <>

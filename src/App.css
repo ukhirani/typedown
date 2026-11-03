@@ -42,3 +42,4 @@
 .day-chart { display: flex; align-items: flex-end; gap: 2px; height: 6rem; border-bottom: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); }
 .day-chart > div { flex: 1; min-height: 1px; background: var(--fg); opacity: 0.5; border-radius: 1px 1px 0 0; }
 .importing { margin-left: 0.5rem; font-size: 0.8rem; font-style: italic; }
+.matter-tag { margin-left: 0.5rem; font-size: 0.75rem; font-style: italic; }

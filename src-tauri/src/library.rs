@@ -42,16 +42,17 @@ pub struct BookProgress {
 
 impl Store {
   /// Typed/total summed per book, so the Library needn't load chapters.
-  pub fn book_progress(&self) -> R<Vec<BookProgress>> {
+  /// Per-book progress; front and back matter count only when `include_matter`.
+  pub fn book_progress(&self, include_matter: bool) -> R<Vec<BookProgress>> {
     let conn = self.conn();
     let mut stmt = conn
       .prepare(
         "SELECT c.book_id, COALESCE(SUM(p.typed), 0), COALESCE(SUM(p.total), 0), SUM(p.total IS NULL) FROM chapters c
-         LEFT JOIN chapter_progress p ON p.chapter_id = c.id GROUP BY c.book_id",
+         LEFT JOIN chapter_progress p ON p.chapter_id = c.id WHERE ?1 OR c.kind = 'body' GROUP BY c.book_id",
       )
       .map_err(|e| e.to_string())?;
     let rows = stmt
-      .query_map([], |r| Ok(BookProgress { book_id: r.get(0)?, typed: r.get(1)?, total: r.get(2)?, uncounted: r.get(3)? }))
+      .query_map([include_matter], |r| Ok(BookProgress { book_id: r.get(0)?, typed: r.get(1)?, total: r.get(2)?, uncounted: r.get(3)? }))
       .map_err(|e| e.to_string())?;
     rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
   }
@@ -79,8 +80,8 @@ pub fn data_dir(app: &AppHandle) -> R<PathBuf> {
 }
 
 #[tauri::command]
-pub fn list_book_progress(store: State<'_, Store>) -> R<Vec<BookProgress>> {
-  store.book_progress()
+pub fn list_book_progress(include_matter: bool, store: State<'_, Store>) -> R<Vec<BookProgress>> {
+  store.book_progress(include_matter)
 }
 
 #[tauri::command]
@@ -102,7 +103,7 @@ mod tests {
     let id = store.insert_book(&Book { title: "Gone".into(), chapters: vec![ch("One"), ch("Two")], images: vec![] }, "g.pdf").unwrap();
     let first = store.list_progress(id).unwrap()[0].chapter_id;
     store.save_typed_state(first, &SavedState { caret: 2, statuses: "cc".into() }, 2, 9).unwrap();
-    assert_eq!(store.book_progress().unwrap().iter().find(|p| p.book_id == id), Some(&BookProgress { book_id: id, typed: 2, total: 9, uncounted: 1 }));
+    assert_eq!(store.book_progress(true).unwrap().iter().find(|p| p.book_id == id), Some(&BookProgress { book_id: id, typed: 2, total: 9, uncounted: 1 }));
 
     let dir = std::env::temp_dir().join(format!("typedown-remove-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("covers")).unwrap();

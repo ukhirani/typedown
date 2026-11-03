@@ -54,7 +54,13 @@ fn llm() -> Box<dyn Llm> {
 #[tauri::command]
 async fn import_pdf(path: String, app: AppHandle, store: State<'_, Store>) -> Result<i64, String> {
   let pdf = PathBuf::from(&path);
-  let book = tauri::async_runtime::spawn_blocking(move || pipeline::parse_book(&pdf)).await.map_err(|e| e.to_string())??;
+  let book = tauri::async_runtime::spawn_blocking(move || {
+    let mut book = pipeline::parse_book(&pdf)?;
+    pipeline::detect_chapters(&mut book, llm().as_ref());
+    Ok::<_, String>(book)
+  })
+  .await
+  .map_err(|e| e.to_string())??;
   let book_id = store.insert_book(&book, &path)?;
   save_images(&app, book_id, &book.images)?;
   // A missing cover only costs the shelf its picture.

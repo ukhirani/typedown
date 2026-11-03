@@ -21,6 +21,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <input type="checkbox" checked={settings.liveStats} onChange={(e) => update({ liveStats: e.target.checked })} />
         Show live WPM and accuracy
       </label>
+      <label className="setting">
+        <input type="checkbox" checked={settings.matterInProgress} onChange={(e) => update({ matterInProgress: e.target.checked })} />
+        Count front and back matter in book progress
+      </label>
       <section className="look">
         <h2>Look</h2>
         <label className="setting">

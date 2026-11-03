@@ -14,9 +14,11 @@ export interface AppSettings extends AmbienceSettings {
   smoothCaret: boolean
   /** Live WPM and accuracy in the reader. */
   liveStats: boolean
+  /** Count front and back matter toward book progress. */
+  matterInProgress: boolean
 }
 
-export const defaultAppSettings: AppSettings = { ...defaultTyping, ...defaultAmbience, theme: 'system', readingFont: 'serif', smoothCaret: true, liveStats: false }
+export const defaultAppSettings: AppSettings = { ...defaultTyping, ...defaultAmbience, theme: 'system', readingFont: 'serif', smoothCaret: true, liveStats: false, matterInProgress: false }
 
 /** Defaults overlaid with whatever was stored, so new keys pick up their default. */
 export const mergeSettings = (stored: unknown): AppSettings => ({ ...defaultAppSettings, ...(stored && typeof stored === 'object' ? stored : {}) })

@@ -4,9 +4,9 @@
 
 **Blocked by:** 03 (Resume and progress), 05 (Gemini Cleanup with the word check)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Pipeline test: a fixture PDF without an outline plus a fake LLM produces the detected chapters
-- [ ] Front and back matter chapters are tagged and visibly distinguished in the chapter list
-- [ ] Book progress excludes front and back matter by default (engine test)
-- [ ] A settings toggle includes front and back matter in book progress
+- [x] Pipeline test: a fixture PDF without an outline plus a fake LLM produces the detected chapters
+- [x] Front and back matter chapters are tagged and visibly distinguished in the chapter list
+- [x] Book progress excludes front and back matter by default (engine test)
+- [x] A settings toggle includes front and back matter in book progress

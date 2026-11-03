@@ -4,6 +4,7 @@
 //! [clean] runs the slow, paid stages on one chapter; [run] drives them for a stored book in
 //! the background. External services sit behind [Ocr] and [Llm] so tests can fake them.
 
+mod chapters;
 mod cleanup;
 mod images;
 mod ocr;
@@ -14,6 +15,7 @@ use std::path::Path;
 
 use crate::content::{Book, Chapter, Node};
 
+pub use chapters::{detect_chapters, tag_matter};
 pub use cleanup::{Cleaned, clean_chapter, faithful};
 pub use orchestrate::run;
 pub use parse::pdfium;
@@ -28,6 +30,11 @@ pub trait Ocr: Send + Sync {
 /// page breaks as `[page N]`) and returns structured nodes. Errors are user-facing.
 pub trait Llm: Send + Sync {
   fn cleanup(&self, chapter_source: &str) -> Result<Vec<Node>, String>;
+
+  /// Given each page's start as `[page N] text`, returns (title, first page) per chapter.
+  fn detect_chapters(&self, _page_heads: &str) -> Result<Vec<(String, u32)>, String> {
+    Err("chapter detection is not available".into())
+  }
 }
 
 pub struct Clients<'a> {
@@ -35,9 +42,12 @@ pub struct Clients<'a> {
   pub llm: &'a dyn Llm,
 }
 
-/// Parse stage only: every chapter comes back uncleaned, showing its raw nodes.
+/// Parse stage only: every chapter comes back uncleaned, showing its raw nodes, with front and
+/// back matter tagged. Call [detect_chapters] next when the PDF had no outline.
 pub fn parse_book(pdf: &Path) -> Result<Book, String> {
-  parse::parse(pdf)
+  let mut book = parse::parse(pdf)?;
+  tag_matter(&mut book.chapters);
+  Ok(book)
 }
 
 /// OCRs the chapter's flagged pages, then runs Cleanup, setting its nodes and rough state.
@@ -58,6 +68,7 @@ pub fn clean(pdf: &Path, ch: &mut Chapter, clients: &Clients) {
 /// The whole Import in one go, without persistence.
 pub fn import(pdf: &Path, clients: &Clients) -> Result<Book, String> {
   let mut book = parse_book(pdf)?;
+  detect_chapters(&mut book, clients.llm);
   for ch in &mut book.chapters {
     clean(pdf, ch, clients);
   }

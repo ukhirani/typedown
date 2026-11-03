@@ -42,7 +42,10 @@ export const ratio = ({ typed, total }: Counts) => (total === 0 ? 1 : typed / to
 
 export const isComplete = (p: ChapterProgress) => p.total !== null && p.typed >= p.total
 
-/** Sums chapter counts into book progress. `include` is where front/back matter will be filtered out. */
+/** Which chapters count toward book progress: body chapters, plus front and back matter if `includeMatter`. */
+export const inBookProgress = (includeMatter: boolean) => (p: { kind: ChapterKind }) => includeMatter || p.kind === 'body'
+
+/** Sums chapter counts into book progress, over the chapters `include` accepts. */
 export function bookCounts(rows: ChapterProgress[], include: (p: ChapterProgress) => boolean = () => true): Counts {
   return rows.filter(include).reduce((acc, p) => ({ typed: acc.typed + p.typed, total: acc.total + (p.total ?? 0) }), { typed: 0, total: 0 })
 }

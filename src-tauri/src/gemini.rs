@@ -106,6 +106,33 @@ fn split_markers(text: &str) -> (String, Vec<(String, usize)>) {
   (out, refs)
 }
 
+
+const DETECT_PROMPT: &str = "You are given the start of every page of a PDF book as [page N] followed by its first lines. Find where each chapter begins, including front matter (title page, copyright, contents, preface) and back matter (notes, bibliography, index) as their own chapters. Return each chapter's title as printed and its first page number, in order. Do not split chapters into sections.";
+
+impl Gemini {
+  /// One `generateContent` call with JSON output; returns the response text.
+  fn generate(&self, system: &str, user: &str, schema: Value) -> Result<String, String> {
+    let body = json!({
+      "systemInstruction": { "parts": [{ "text": system }] },
+      "contents": [{ "role": "user", "parts": [{ "text": user }] }],
+      "generationConfig": { "temperature": 0, "responseMimeType": "application/json", "responseJsonSchema": schema }
+    });
+    let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent");
+    let res = self.http.post(url).header("x-goog-api-key", &self.key).json(&body).send().map_err(|e| format!("Could not reach Gemini: {e}"))?;
+    let status = res.status();
+    let resp: Value = res.json().map_err(|e| format!("Unreadable Gemini response: {e}"))?;
+    if !status.is_success() {
+      let msg = resp["error"]["message"].as_str().unwrap_or("unknown error");
+      return Err(if matches!(status.as_u16(), 400 | 401 | 403) && msg.to_lowercase().contains("api key") {
+        "The Gemini API key is invalid. Check it in Settings, then Retry.".into()
+      } else {
+        format!("Gemini error {status}: {msg}")
+      });
+    }
+    Ok(resp["candidates"][0]["content"]["parts"].as_array().ok_or("Gemini returned no content")?.iter().filter_map(|p| p["text"].as_str()).collect())
+  }
+}
+
 impl Llm for Gemini {
   fn cleanup(&self, chapter_source: &str) -> Result<Vec<Node>, String> {
     let schema = json!({
@@ -137,41 +164,37 @@ impl Llm for Gemini {
       },
       "required": ["nodes"]
     });
-    let body = json!({
-      "systemInstruction": { "parts": [{ "text": PROMPT }] },
-      "contents": [{ "role": "user", "parts": [{ "text": chapter_source }] }],
-      "generationConfig": { "temperature": 0, "responseMimeType": "application/json", "responseJsonSchema": schema }
-    });
-    let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent");
-    let res = self
-      .http
-      .post(url)
-      .header("x-goog-api-key", &self.key)
-      .json(&body)
-      .send()
-      .map_err(|e| format!("Could not reach Gemini: {e}"))?;
-    let status = res.status();
-    let resp: Value = res.json().map_err(|e| format!("Unreadable Gemini response: {e}"))?;
-    if !status.is_success() {
-      let msg = resp["error"]["message"].as_str().unwrap_or("unknown error");
-      return Err(if matches!(status.as_u16(), 400 | 401 | 403) && msg.to_lowercase().contains("api key") {
-        "The Gemini API key is invalid. Check it in Settings, then Retry.".into()
-      } else {
-        format!("Gemini error {status}: {msg}")
-      });
-    }
-    let text: String = resp["candidates"][0]["content"]["parts"]
-      .as_array()
-      .ok_or("Gemini returned no content")?
-      .iter()
-      .filter_map(|p| p["text"].as_str())
-      .collect();
+    let text = self.generate(PROMPT, chapter_source, schema)?;
     #[derive(Deserialize)]
     struct Out {
       nodes: Vec<RawNode>,
     }
     let out: Out = serde_json::from_str(&text).map_err(|e| format!("Gemini returned malformed JSON: {e}"))?;
     Ok(to_nodes(out.nodes))
+  }
+
+  fn detect_chapters(&self, page_heads: &str) -> Result<Vec<(String, u32)>, String> {
+    let schema = json!({
+      "type": "object",
+      "properties": {
+        "chapters": {
+          "type": "array",
+          "items": { "type": "object", "properties": { "title": { "type": "string" }, "page": { "type": "integer" } }, "required": ["title", "page"] }
+        }
+      },
+      "required": ["chapters"]
+    });
+    #[derive(Deserialize)]
+    struct Ch {
+      title: String,
+      page: u32,
+    }
+    #[derive(Deserialize)]
+    struct Out {
+      chapters: Vec<Ch>,
+    }
+    let out: Out = serde_json::from_str(&self.generate(DETECT_PROMPT, page_heads, schema)?).map_err(|e| format!("Gemini returned malformed JSON: {e}"))?;
+    Ok(out.chapters.into_iter().map(|c| (c.title, c.page)).collect())
   }
 }
 

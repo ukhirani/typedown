@@ -183,3 +183,51 @@ fn pages_before_the_first_bookmark_become_a_leading_chapter() {
   let titles: Vec<_> = book.chapters.iter().map(|c| c.title.as_str()).collect();
   assert_eq!(titles, ["Front matter", "Start"]);
 }
+
+/// Detects chapters from page heads and echoes each chapter's raw text back as its cleanup.
+struct Detects(Vec<(String, u32)>, Mutex<Option<String>>);
+impl Llm for Detects {
+  fn cleanup(&self, source: &str) -> Result<Vec<Node>, String> {
+    Ok(source.split("\n\n").filter(|p| !p.starts_with("[page")).map(|t| Node::Paragraph { text: t.into() }).collect())
+  }
+  fn detect_chapters(&self, heads: &str) -> Result<Vec<(String, u32)>, String> {
+    *self.1.lock().unwrap() = Some(heads.into());
+    Ok(self.0.clone())
+  }
+}
+
+#[test]
+fn without_an_outline_chapters_are_detected_and_matter_tagged() {
+  let pdf = build_pdf(
+    "detect",
+    Some("Untitled"),
+    &[
+      page(vec![vec!["Copyright 2026."]]),
+      page(vec![vec!["Chapter One"], vec!["It begins."]]),
+      page(vec![vec!["Still one."]]),
+      page(vec![vec!["Chapter Two"], vec!["It ends."]]),
+      page(vec![vec!["Index"], vec!["apples, 2"]]),
+    ],
+    &[],
+  );
+  let llm = Detects(
+    vec![("Copyright".into(), 1), ("Chapter One".into(), 2), ("Chapter Two".into(), 4), ("Index".into(), 5), ("Bogus".into(), 99)],
+    Mutex::new(None),
+  );
+  let book = pipeline::import(&pdf, &Clients { ocr: &Unused, llm: &llm }).unwrap();
+
+  let got: Vec<_> = book.chapters.iter().map(|c| (c.title.as_str(), c.kind)).collect();
+  use ChapterKind::*;
+  assert_eq!(got, [("Copyright", Front), ("Chapter One", Body), ("Chapter Two", Body), ("Index", Back)]);
+  assert_eq!(paragraphs(&book.chapters[1].nodes), ["Chapter One", "It begins.", "Still one."]);
+  let heads = llm.1.lock().unwrap().clone().unwrap();
+  assert!(heads.contains("[page 4] Chapter Two"), "{heads}");
+}
+
+#[test]
+fn outline_chapters_get_front_and_back_matter_tagged() {
+  let pdf = build_pdf("matter", Some("B"), &[page(vec![vec!["c"]]), page(vec![vec!["b"]]), page(vec![vec!["i"]])], &[("Contents", 0), ("1. Start", 1), ("Bibliography", 2)]);
+  let book = pipeline::parse_book(&pdf).unwrap();
+  let kinds: Vec<_> = book.chapters.iter().map(|c| c.kind).collect();
+  assert_eq!(kinds, [ChapterKind::Front, ChapterKind::Body, ChapterKind::Back]);
+}

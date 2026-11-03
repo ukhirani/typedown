@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookCounts, isComplete, ratio, type ChapterProgress } from './progress'
+import { bookCounts, inBookProgress, isComplete, ratio, type ChapterProgress } from './progress'
 
 const row = (chapterId: number, typed: number, total: number | null, kind: ChapterProgress['kind'] = 'body'): ChapterProgress => ({ chapterId, kind, typed, total })
 
@@ -10,9 +10,10 @@ describe('book progress', () => {
     expect(ratio(bookCounts(rows))).toBeCloseTo(15 / 40)
   })
 
-  it('can filter chapters by kind', () => {
-    const rows = [row(1, 4, 4, 'front'), row(2, 1, 10)]
-    expect(bookCounts(rows, (p) => p.kind === 'body')).toEqual({ typed: 1, total: 10 })
+  it('leaves front and back matter out by default, and counts them when asked', () => {
+    const rows = [row(1, 4, 4, 'front'), row(2, 1, 10), row(3, 2, 6, 'back')]
+    expect(bookCounts(rows, inBookProgress(false))).toEqual({ typed: 1, total: 10 })
+    expect(bookCounts(rows, inBookProgress(true))).toEqual({ typed: 7, total: 20 })
   })
 
   it('marks a chapter complete only once every typeable character is typed', () => {

@@ -55,6 +55,7 @@ function BookView({ book, onBack, onOpen }: { book: BookSummary; onBack: () => v
             ) : (
               <button className="link" onClick={() => onOpen(c.id)}>{c.title}</button>
             )}
+            {c.kind !== 'body' && <span className="muted matter-tag">{c.kind} matter</span>}
             <ChapterMark p={progress.get(c.id)} />
             <RoughTag chapter={c} onRetried={refresh} />
           </li>

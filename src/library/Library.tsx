@@ -4,27 +4,29 @@ import { appDataDir, join, sep } from '@tauri-apps/api/path'
 import { ask, open } from '@tauri-apps/plugin-dialog'
 import { api, type BookProgress } from '../api'
 import type { BookSummary } from '../content'
-import { bookCounts, loadBookProgress, progressApi, ratio, type ContinueTarget, type Counts } from '../progress/progress'
+import { useSettings } from '../settings/settings'
+import { bookCounts, inBookProgress, loadBookProgress, progressApi, ratio, type ContinueTarget, type Counts } from '../progress/progress'
 
 /** Book progress per book; books with never-counted chapters are counted once via the engine. */
-async function shelfProgress(): Promise<Map<number, Counts>> {
-  const rows = await api.listBookProgress()
+async function shelfProgress(includeMatter: boolean): Promise<Map<number, Counts>> {
+  const rows = await api.listBookProgress(includeMatter)
   const counted = await Promise.all(
-    rows.map(async (p: BookProgress) => [p.bookId, p.uncounted > 0 ? bookCounts(await loadBookProgress(p.bookId)) : p] as const),
+    rows.map(async (p: BookProgress) => [p.bookId, p.uncounted > 0 ? bookCounts(await loadBookProgress(p.bookId), inBookProgress(includeMatter)) : p] as const),
   )
   return new Map(counted)
 }
 
 export function Library({ onOpen, onSettings, onHistory, onContinue }: { onOpen: (b: BookSummary) => void; onSettings: () => void; onHistory: () => void; onContinue: (t: ContinueTarget) => void }) {
   const [books, setBooks] = useState<BookSummary[]>([])
+  const { settings } = useSettings()
   const [progress, setProgress] = useState<Map<number, Counts>>(new Map())
   const [coverDir, setCoverDir] = useState<string | null>(null)
   const [resume, setResume] = useState<ContinueTarget | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const refresh = () =>
-    Promise.all([api.listBooks().then(setBooks), shelfProgress().then(setProgress), progressApi.continueTarget().then(setResume)]).catch((e) => setError(String(e)))
-  useEffect(() => void refresh(), [])
+    Promise.all([api.listBooks().then(setBooks), shelfProgress(settings.matterInProgress).then(setProgress), progressApi.continueTarget().then(setResume)]).catch((e) => setError(String(e)))
+  useEffect(() => void refresh(), [settings.matterInProgress])
   useEffect(() => void appDataDir().then((d) => join(d, 'covers')).then(setCoverDir), [])
 
   async function importBook() {
