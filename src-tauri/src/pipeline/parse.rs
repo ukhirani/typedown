@@ -42,8 +42,16 @@ pub fn parse(path: &Path) -> Result<Book, String> {
     .unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
 
   let page_count = doc.pages().len() as usize;
+  // Pages without a usable text layer get no nodes here; [super::clean] OCRs them.
+  let scanned: Vec<bool> = doc.pages().iter().map(|page| needs_ocr(&page)).collect();
   let mut images = Vec::new();
-  let pages: Vec<Vec<Node>> = doc.pages().iter().enumerate().map(|(i, page)| page_nodes(&page, i + 1, &mut images)).collect();
+  let pages: Vec<Vec<Node>> = doc
+    .pages()
+    .iter()
+    .enumerate()
+    .zip(&scanned)
+    .map(|((i, page), &scan)| if scan { Vec::new() } else { page_nodes(&page, i + 1, &mut images) })
+    .collect();
 
   // Top-level outline entries become chapters: (title, first page index).
   let mut starts: Vec<(String, usize)> = Vec::new();
@@ -75,7 +83,8 @@ pub fn parse(path: &Path) -> Result<Book, String> {
         nodes.push(Node::PageMarker { page: page as u32 + 1 });
         nodes.extend(pages[page].iter().cloned());
       }
-      Chapter { title: ch_title.clone(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: nodes.clone(), raw_nodes: nodes }
+      let ocr_pages = (*first..end).filter(|&p| scanned[p]).map(|p| p as u32 + 1).collect();
+      Chapter { title: ch_title.clone(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: nodes.clone(), raw_nodes: nodes, ocr_pages }
     })
     .collect();
 
@@ -105,6 +114,21 @@ fn page_nodes(page: &PdfPage, page_no: usize, images: &mut Vec<(String, Vec<u8>)
   }
   nodes.extend(figures.map(|(_, fig)| fig));
   nodes
+}
+
+/// A page has no usable text layer when it shows an image but has (almost) no text: a scan.
+fn needs_ocr(page: &PdfPage) -> bool {
+  let chars = page.text().map(|t| t.all().chars().filter(|c| !c.is_whitespace()).count()).unwrap_or(0);
+  chars < 16 && page.objects().iter().any(|o| o.object_type() == PdfPageObjectType::Image)
+}
+
+/// Renders a page as a JPEG for OCR.
+pub fn render_page(doc: &PdfDocument, page: u32) -> Result<Vec<u8>, String> {
+  let page = doc.pages().get(page as i32 - 1).map_err(|e| e.to_string())?;
+  let image = page.render_with_config(&PdfRenderConfig::new().set_target_width(1600)).and_then(|b| b.as_image()).map_err(|e| e.to_string())?;
+  let mut jpeg = std::io::Cursor::new(Vec::new());
+  image::DynamicImage::ImageRgb8(image.to_rgb8()).write_to(&mut jpeg, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?;
+  Ok(jpeg.into_inner())
 }
 
 /// Groups a page's text segments into lines, then lines into paragraphs by vertical gap.

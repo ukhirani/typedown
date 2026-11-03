@@ -97,7 +97,7 @@ mod tests {
   #[test]
   fn removing_a_book_deletes_its_rows_and_files() {
     let store = Store::in_memory().unwrap();
-    let ch = |t: &str| Chapter { title: t.into(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: vec![], raw_nodes: vec![] };
+    let ch = |t: &str| Chapter { title: t.into(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: vec![], raw_nodes: vec![], ocr_pages: vec![] };
     let keep = store.insert_book(&Book { title: "Keep".into(), chapters: vec![ch("K")], images: vec![] }, "k.pdf").unwrap();
     let id = store.insert_book(&Book { title: "Gone".into(), chapters: vec![ch("One"), ch("Two")], images: vec![] }, "g.pdf").unwrap();
     let first = store.list_progress(id).unwrap()[0].chapter_id;

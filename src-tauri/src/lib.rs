@@ -2,6 +2,7 @@ pub mod content;
 pub mod gemini;
 pub mod keys;
 pub mod library;
+pub mod mistral;
 pub mod pipeline;
 pub mod progress;
 pub mod sessions;
@@ -10,18 +11,25 @@ pub mod store;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use content::Node;
 use pipeline::{Clients, Llm, Ocr};
 use store::{BookSummary, ChapterContent, ChapterSummary, Store};
 
-/// Placeholder OCR until ticket 09.
-struct Unconfigured;
+/// Stands in for Mistral when no key is stored, so chapters with scanned pages come out rough.
+struct NoOcrKey;
 
-impl Ocr for Unconfigured {
+impl Ocr for NoOcrKey {
   fn ocr(&self, _: &[u8]) -> Result<String, String> {
-    Err("OCR is not configured".into())
+    Err("No Mistral API key is set. Add one in Settings, then Retry.".into())
+  }
+}
+
+fn ocr() -> Box<dyn Ocr> {
+  match keys::get("mistral") {
+    Some(key) => Box::new(mistral::Mistral::new(key)),
+    None => Box::new(NoOcrKey),
   }
 }
 
@@ -41,34 +49,60 @@ fn llm() -> Box<dyn Llm> {
   }
 }
 
+/// Parses the PDF and stores the book with every chapter pending, then cleans the chapters in
+/// the background. Returns as soon as the book is in the library.
 #[tauri::command]
-async fn import_pdf(path: String, app: tauri::AppHandle, store: State<'_, Store>) -> Result<i64, String> {
+async fn import_pdf(path: String, app: AppHandle, store: State<'_, Store>) -> Result<i64, String> {
   let pdf = PathBuf::from(&path);
-  let book = tauri::async_runtime::spawn_blocking(move || pipeline::import(&pdf, &Clients { ocr: &Unconfigured, llm: llm().as_ref() }))
-    .await
-    .map_err(|e| e.to_string())??;
-  let id = store.insert_book(&book, &path)?;
-  save_images(&app, id, &book.images)?;
+  let book = tauri::async_runtime::spawn_blocking(move || pipeline::parse_book(&pdf)).await.map_err(|e| e.to_string())??;
+  let book_id = store.insert_book(&book, &path)?;
+  save_images(&app, book_id, &book.images)?;
   // A missing cover only costs the shelf its picture.
-  if let Err(err) = library::render_cover(Path::new(&path), &library::cover_path(&library::data_dir(&app)?, id)) {
-    log::warn!("cover for book {id}: {err}");
+  if let Err(err) = library::render_cover(Path::new(&path), &library::cover_path(&library::data_dir(&app)?, book_id)) {
+    log::warn!("cover for book {book_id}: {err}");
   }
-  Ok(id)
+  spawn_import(app, vec![book_id]);
+  Ok(book_id)
 }
 
 /// Writes a book's embedded images to `<app data>/images/<book id>/`, where Figure blocks point.
-fn save_images(app: &tauri::AppHandle, book_id: i64, images: &[(String, Vec<u8>)]) -> Result<(), String> {
+fn save_images(app: &AppHandle, book_id: i64, images: &[(String, Vec<u8>)]) -> Result<(), String> {
   let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("images").join(book_id.to_string());
   std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
   images.iter().try_for_each(|(name, png)| std::fs::write(dir.join(name), png)).map_err(|e| format!("cannot save images: {e}"))
 }
 
-/// Re-runs Cleanup for one chapter from its stored parsed source.
+/// Cleans the books' unfinished chapters on a background thread, chapter one first, emitting
+/// `import-progress` with the book id whenever a chapter's status changes.
+fn spawn_import(app: AppHandle, book_ids: Vec<i64>) {
+  std::thread::spawn(move || {
+    let (ocr, llm) = (ocr(), llm());
+    let clients = Clients { ocr: ocr.as_ref(), llm: llm.as_ref() };
+    let store = app.state::<Store>();
+    for book_id in book_ids {
+      let emit = |_| {
+        let _ = app.emit("import-progress", book_id);
+      };
+      if let Err(err) = pipeline::run(&store, book_id, &clients, emit) {
+        log::error!("import of book {book_id} stopped: {err}");
+      }
+    }
+  });
+}
+
+/// Re-runs OCR for pages still missing it, then Cleanup, for one chapter from its stored source.
 #[tauri::command]
 async fn retry_cleanup(chapter_id: i64, store: State<'_, Store>) -> Result<(), String> {
-  let raw = store.raw_nodes(chapter_id)?;
-  let cleaned = tauri::async_runtime::spawn_blocking(move || pipeline::clean_chapter(&raw, llm().as_ref())).await.map_err(|e| e.to_string())?;
-  store.set_cleanup(chapter_id, &cleaned.nodes, cleaned.rough_reason.as_deref())
+  let mut ch = store.load_chapter(chapter_id)?;
+  let pdf = PathBuf::from(store.source_path(store.get_chapter(chapter_id)?.book_id)?);
+  let ch = tauri::async_runtime::spawn_blocking(move || {
+    let (ocr, llm) = (ocr(), llm());
+    pipeline::clean(&pdf, &mut ch, &Clients { ocr: ocr.as_ref(), llm: llm.as_ref() });
+    ch
+  })
+  .await
+  .map_err(|e| e.to_string())?;
+  store.save_cleaned(chapter_id, &ch)
 }
 
 #[tauri::command]
@@ -128,7 +162,13 @@ pub fn run() {
           unsafe { std::env::set_var("PDFIUM_DIR", res.join("pdfium")) };
         }
       }
-      app.manage(Store::open(&data_dir.join("typedown.db"))?);
+      let store = Store::open(&data_dir.join("typedown.db"))?;
+      // Resume any Import the app was closed in the middle of.
+      let unfinished = store.unfinished_books()?;
+      app.manage(store);
+      if !unfinished.is_empty() {
+        spawn_import(app.handle().clone(), unfinished);
+      }
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![

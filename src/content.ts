@@ -28,6 +28,8 @@ export interface ChapterSummary {
   kind: ChapterKind
   rough: boolean
   roughReason: string | null
+  /** Import status; pending and cleaning chapters can't be opened yet. */
+  status: 'pending' | 'cleaning' | 'done' | 'rough'
 }
 
 export interface ChapterContent {

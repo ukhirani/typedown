@@ -22,6 +22,9 @@ pub struct Chapter {
   pub nodes: Vec<Node>,
   /// Parsed source before Cleanup; kept so Cleanup can be retried.
   pub raw_nodes: Vec<Node>,
+  /// Pages (1-based) with no usable text layer whose OCR text is not in `raw_nodes` yet.
+  #[serde(default)]
+  pub ocr_pages: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -12,14 +12,20 @@ pub struct Page {
   pub paragraphs: Vec<Vec<&'static str>>,
   /// Draws a small embedded image before this paragraph.
   pub image_before: Option<usize>,
+  /// An image-only page, like a scan: no text layer.
+  pub scanned: bool,
 }
 
 pub fn page(paragraphs: Vec<Vec<&'static str>>) -> Page {
-  Page { paragraphs, image_before: None }
+  Page { paragraphs, image_before: None, scanned: false }
 }
 
 pub fn page_with_image(paragraphs: Vec<Vec<&'static str>>, image_before: usize) -> Page {
-  Page { paragraphs, image_before: Some(image_before) }
+  Page { paragraphs, image_before: Some(image_before), scanned: false }
+}
+
+pub fn scanned_page() -> Page {
+  Page { paragraphs: vec![], image_before: None, scanned: true }
 }
 
 /// Writes a PDF with the given pages and outline (title, page index) to a temp file.
@@ -44,7 +50,14 @@ pub fn build_pdf(name: &str, title: Option<&str>, pages: &[Page], outline: &[(&s
 
   let mut page_ids = Vec::new();
   for p in pages {
-    let mut ops = vec![Operation::new("BT", vec![]), Operation::new("Tf", vec!["F1".into(), 12.into()])];
+    let scan = || vec![
+      Operation::new("q", vec![]),
+      Operation::new("cm", vec![468.into(), 0.into(), 0.into(), 648.into(), 72.into(), 72.into()]),
+      Operation::new("Do", vec!["Im1".into()]),
+      Operation::new("Q", vec![]),
+    ];
+    let mut ops = if p.scanned { scan() } else { vec![] };
+    ops.extend([Operation::new("BT", vec![]), Operation::new("Tf", vec!["F1".into(), 12.into()])]);
     let mut y = 750.0;
     for (i, para) in p.paragraphs.iter().enumerate() {
       if p.image_before == Some(i) {

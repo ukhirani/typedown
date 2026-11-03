@@ -136,7 +136,7 @@ mod tests {
   use crate::content::{Book, Chapter};
 
   fn book(title: &str) -> Book {
-    let ch = |t: &str| Chapter { title: t.into(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: vec![], raw_nodes: vec![] };
+    let ch = |t: &str| Chapter { title: t.into(), kind: ChapterKind::Body, rough: false, rough_reason: None, nodes: vec![], raw_nodes: vec![], ocr_pages: vec![] };
     Book { title: title.into(), chapters: vec![ch("One"), ch("Two")], images: Vec::new() }
   }
 

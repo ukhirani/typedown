@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { listen } from '@tauri-apps/api/event'
 import { api } from './api'
 import type { BookSummary, ChapterSummary } from './content'
 import { isComplete, loadBookProgress, ratio, type ChapterProgress } from './progress/progress'
@@ -34,6 +35,11 @@ function BookView({ book, onBack, onOpen }: { book: BookSummary; onBack: () => v
   const [progress, setProgress] = useState<Map<number, ChapterProgress>>(new Map())
   const refresh = () => api.listChapters(book.id).then(setChapters)
   useEffect(() => void refresh(), [book.id])
+  // The background Import emits the book id whenever a chapter's status changes.
+  useEffect(() => {
+    const off = listen<number>('import-progress', (e) => e.payload === book.id && void refresh())
+    return () => void off.then((f) => f())
+  }, [book.id])
   useEffect(() => void loadBookProgress(book.id).then((rows) => setProgress(new Map(rows.map((p) => [p.chapterId, p])))), [book.id])
   return (
     <main className="page">
@@ -44,7 +50,11 @@ function BookView({ book, onBack, onOpen }: { book: BookSummary; onBack: () => v
       <ol className="list">
         {chapters.map((c) => (
           <li key={c.id}>
-            <button className="link" onClick={() => onOpen(c.id)}>{c.title}</button>
+            {importing(c) ? (
+              <span className="muted" title="Still importing">{c.title} <span className="importing">{c.status === 'cleaning' ? 'importing…' : 'waiting to import'}</span></span>
+            ) : (
+              <button className="link" onClick={() => onOpen(c.id)}>{c.title}</button>
+            )}
             <ChapterMark p={progress.get(c.id)} />
             <RoughTag chapter={c} onRetried={refresh} />
           </li>
@@ -53,6 +63,8 @@ function BookView({ book, onBack, onOpen }: { book: BookSummary; onBack: () => v
     </main>
   )
 }
+
+const importing = (c: ChapterSummary) => c.status === 'pending' || c.status === 'cleaning'
 
 /** Subtle per-chapter Progress: a check when complete, a percentage once started. */
 function ChapterMark({ p }: { p?: ChapterProgress }) {
