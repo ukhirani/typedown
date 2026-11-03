@@ -4,9 +4,9 @@
 
 **Blocked by:** 05 (Gemini Cleanup with the word check)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Chapter one becomes available before the others (pipeline test)
-- [ ] Remaining chapters process in the background without blocking the UI
-- [ ] The chapter list shows per-chapter import status
-- [ ] Pipeline state is persisted; an interrupted import resumes, and the fake clients are not called again for finished chapters (pipeline test)
+- [x] Chapter one becomes available before the others (pipeline test)
+- [x] Remaining chapters process in the background without blocking the UI
+- [x] The chapter list shows per-chapter import status
+- [x] Pipeline state is persisted; an interrupted import resumes, and the fake clients are not called again for finished chapters (pipeline test)

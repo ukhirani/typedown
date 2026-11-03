@@ -4,10 +4,10 @@
 
 **Blocked by:** 05 (Gemini Cleanup with the word check)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Pages without a usable text layer are flagged at parse time
-- [ ] Only flagged pages call OCR (pipeline test with a fake OCR client and a fixture containing a scanned page)
-- [ ] The OCR output feeds Cleanup and the word check, using the OCR text as the source for those pages
-- [ ] Mistral API key field in settings, stored via the OS keychain
-- [ ] An OCR failure leaves that chapter rough instead of failing the import
+- [x] Pages without a usable text layer are flagged at parse time
+- [x] Only flagged pages call OCR (pipeline test with a fake OCR client and a fixture containing a scanned page)
+- [x] The OCR output feeds Cleanup and the word check, using the OCR text as the source for those pages
+- [x] Mistral API key field in settings, stored via the OS keychain
+- [x] An OCR failure leaves that chapter rough instead of failing the import

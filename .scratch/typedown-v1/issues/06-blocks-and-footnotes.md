@@ -4,11 +4,11 @@
 
 **Blocked by:** 02 (Type-over core), 05 (Gemini Cleanup with the word check)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Embedded images are extracted at import and stored as files beside the database
-- [ ] Cleanup tags figure+caption, table, code, equation and footnote nodes (pipeline test with a fake LLM and a fixture page containing a figure and a table)
-- [ ] The word-level check excludes block and footnote text that is not prose, without rejecting valid chapters
-- [ ] The caret passes blocks automatically, and they don't count toward typeable characters (engine test)
-- [ ] Figures render on a dimmed card that brightens on hover; tables, code and maths render faithfully
-- [ ] Footnote markers show their note on hover
+- [x] Embedded images are extracted at import and stored as files beside the database
+- [x] Cleanup tags figure+caption, table, code, equation and footnote nodes (pipeline test with a fake LLM and a fixture page containing a figure and a table)
+- [x] The word-level check excludes block and footnote text that is not prose, without rejecting valid chapters
+- [x] The caret passes blocks automatically, and they don't count toward typeable characters (engine test)
+- [x] Figures render on a dimmed card that brightens on hover; tables, code and maths render faithfully
+- [x] Footnote markers show their note on hover

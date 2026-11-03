@@ -4,11 +4,11 @@
 
 **Blocked by:** 03 (Resume and progress), 04 (Settings screen and character rules)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The engine reports live WPM and accuracy; tests use an injected clock
-- [ ] Idle pause after ~10 s is excluded from session time (engine test)
-- [ ] A session ends on leaving the book or ~5 min idle (engine test)
-- [ ] Sessions are persisted in SQLite
-- [ ] Pure `summarizeHistory(sessions, today)` returns the streak and per-day and per-book totals (tested across a missed day, today and timezone day boundaries)
-- [ ] Live stats toggle in settings, off by default; the history view is reachable from the library
+- [x] The engine reports live WPM and accuracy; tests use an injected clock
+- [x] Idle pause after ~10 s is excluded from session time (engine test)
+- [x] A session ends on leaving the book or ~5 min idle (engine test)
+- [x] Sessions are persisted in SQLite
+- [x] Pure `summarizeHistory(sessions, today)` returns the streak and per-day and per-book totals (tested across a missed day, today and timezone day boundaries)
+- [x] Live stats toggle in settings, off by default; the history view is reachable from the library
