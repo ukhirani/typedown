@@ -70,13 +70,16 @@ export function Reader({ chapter, saved, onChange, onKeystroke }: {
 
   const segmentByNode = new Map(state.segments.map((s) => [s.nodeIndex, s]))
   const notes = useMemo(() => notesByNode(chapter.nodes), [chapter])
+  // The chapter's own first line usually repeats its title; don't show it twice.
+  const firstLine = state.segments.length ? state.target.slice(state.segments[0].start, state.segments[0].end) : ''
+  const showTitle = squash(firstLine) !== squash(chapter.title)
 
   return (
     <>
       <Outline nodes={chapter.nodes} segments={state.segments} caret={state.caret} />
       <article className={'reader-text' + (settings.smoothCaret ? ' glide' : '')} onClick={onClick}>
         {settings.smoothCaret && <Caret position={state.caret} />}
-        <h2 className="chapter-title">{chapter.title}</h2>
+        {showTitle && <h2 className="chapter-title">{chapter.title}</h2>}
         {chapter.nodes.map((node, i) => (
           <NodeView key={i} node={node} segment={segmentByNode.get(i)} state={state} notes={notes.get(i)} bookId={chapter.bookId} />
         ))}
@@ -84,6 +87,8 @@ export function Reader({ chapter, saved, onChange, onKeystroke }: {
     </>
   )
 }
+
+const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 function NodeView({ node, segment, state, notes, bookId }: { node: Node; segment?: Segment; state: TypingState; notes?: Note[]; bookId: number }) {
   if (node.type === 'pageMarker') return <div className="page-marker" aria-label={`Page ${node.page}`}>{node.page}</div>
