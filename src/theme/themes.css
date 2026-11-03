@@ -1,26 +1,27 @@
-/* Themes: each sets --bg, --fg, --ghost (untyped text), --error, --accent (caret), --card-bg, --card-fg.
+/* Themes: each sets --bg, --fg, --ghost (untyped text), --error, --accent (caret), --card-bg, --card-fg,
+   and --figure-blend: light themes multiply figures into the paper, so a white image background vanishes.
    No data-theme means System: paper, or night when the OS prefers dark. */
 :root, [data-theme='paper'] {
   --bg: #f6f3ec; --fg: #2b2a27; --ghost: #a9a59c; --error: #b5402e; --accent: #8a6d3b;
-  --card-bg: #ece7dc; --card-fg: #2b2a27; color-scheme: light;
+  --card-bg: #ece7dc; --card-fg: #2b2a27; --figure-blend: multiply; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --bg: #1d1c1a; --fg: #d9d4c7; --ghost: #5e5b54; --error: #e0735f; --accent: #c9a96a;
-    --card-bg: #282724; --card-fg: #d9d4c7; color-scheme: dark;
+    --card-bg: #282724; --card-fg: #d9d4c7; --figure-blend: normal; color-scheme: dark;
   }
 }
 [data-theme='night'] {
   --bg: #1d1c1a; --fg: #d9d4c7; --ghost: #5e5b54; --error: #e0735f; --accent: #c9a96a;
-  --card-bg: #282724; --card-fg: #d9d4c7; color-scheme: dark;
+  --card-bg: #282724; --card-fg: #d9d4c7; --figure-blend: normal; color-scheme: dark;
 }
 [data-theme='sepia'] {
   --bg: #f1e4c9; --fg: #4a3826; --ghost: #b39d7c; --error: #a63d24; --accent: #9c6b30;
-  --card-bg: #e6d5b4; --card-fg: #4a3826; color-scheme: light;
+  --card-bg: #e6d5b4; --card-fg: #4a3826; --figure-blend: multiply; color-scheme: light;
 }
 [data-theme='nord'] {
   --bg: #2e3440; --fg: #d8dee9; --ghost: #616e88; --error: #bf616a; --accent: #88c0d0;
-  --card-bg: #3b4252; --card-fg: #e5e9f0; color-scheme: dark;
+  --card-bg: #3b4252; --card-fg: #e5e9f0; --figure-blend: normal; color-scheme: dark;
 }
 
 /* Interface tokens, derived from each theme's ink and paper so every theme gets them for free. */

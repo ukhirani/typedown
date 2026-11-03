@@ -79,7 +79,7 @@ fn to_nodes(raw: Vec<RawNode>) -> Vec<Node> {
         None
       }
       "pageMarker" => n.page.map(|page| Node::PageMarker { page }),
-      "figure" => block(Block::Figure { image: n.image.unwrap_or_default(), caption: n.caption.filter(|c| !c.trim().is_empty()) }),
+      "figure" => block(Block::Figure { image: n.image.unwrap_or_default(), caption: n.caption.filter(|c| !c.trim().is_empty()), width: None }),
       "table" => block(Block::Table { markdown: n.text.unwrap_or_default() }),
       "code" => block(Block::Code { text: n.text.unwrap_or_default() }),
       "equation" => block(Block::Equation { latex: n.text.unwrap_or_default() }),
@@ -214,7 +214,7 @@ mod tests {
       [
         Node::Paragraph { text: "The war began. It ended.".into() },
         Node::Footnote { marker: "3".into(), at: 12, text: "See Smith.".into() },
-        Node::Block { block: Block::Figure { image: "p1-1.png".into(), caption: None } },
+        Node::Block { block: Block::Figure { image: "p1-1.png".into(), caption: None, width: None } },
       ]
     );
   }

@@ -69,9 +69,7 @@
 /* Blocks: shown in the reflow, auto-passed by the caret. */
 .reader-text .block { margin: 0 0 1.6em; }
 .reader-text .figure {
-  background: color-mix(in srgb, var(--fg) 4%, var(--bg, #f6f1e7));
-  border-radius: 6px;
-  padding: 1rem;
+  mix-blend-mode: var(--figure-blend);
   opacity: 0.6;
   filter: saturate(0.8);
   transition: opacity 0.3s ease, filter 0.3s ease;

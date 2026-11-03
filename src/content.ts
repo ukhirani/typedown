@@ -3,7 +3,7 @@
 export type ChapterKind = 'body' | 'front' | 'back'
 
 export type Block =
-  | { kind: 'figure'; image: string; caption: string | null }
+  | { kind: 'figure'; image: string; caption: string | null; width?: number }
   | { kind: 'table'; markdown: string }
   | { kind: 'code'; text: string }
   | { kind: 'equation'; latex: string }

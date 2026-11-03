@@ -46,8 +46,8 @@ fn figure_image(n: &Node) -> Option<&str> {
   }
 }
 
-/// Keeps each source figure once and drops invented ones. Figures the LLM lost go back in before
-/// the first page marker after their page, so no image is ever lost.
+/// Keeps each source figure once, with its width from the source, and drops invented ones. Figures
+/// the LLM lost go back in before the first page marker after their page, so no image is ever lost.
 fn sane_figures(raw: &[Node], nodes: Vec<Node>) -> Vec<Node> {
   let mut lost: Vec<(u32, &Node)> = Vec::new();
   let mut page = 0;
@@ -59,10 +59,12 @@ fn sane_figures(raw: &[Node], nodes: Vec<Node>) -> Vec<Node> {
     }
   }
   let mut out = Vec::new();
-  for n in nodes {
+  for mut n in nodes {
     if let Some(image) = figure_image(&n) {
       let Some(i) = lost.iter().position(|(_, f)| figure_image(f) == Some(image)) else { continue };
-      lost.remove(i);
+      if let (Node::Block { block: Block::Figure { width, .. } }, (_, Node::Block { block: Block::Figure { width: source, .. } })) = (&mut n, lost.remove(i)) {
+        *width = *source;
+      }
     }
     if let Node::PageMarker { page } = n {
       out.extend(lost.extract_if(.., |(p, _)| *p < page).map(|(_, f)| f.clone()));
@@ -255,7 +257,7 @@ mod tests {
     Node::Block { block }
   }
   fn fig(image: &str, caption: Option<&str>) -> Node {
-    b(Block::Figure { image: image.into(), caption: caption.map(Into::into) })
+    b(Block::Figure { image: image.into(), caption: caption.map(Into::into), width: None })
   }
   fn note(marker: &str, text: &str) -> Node {
     Node::Footnote { marker: marker.into(), at: 0, text: text.into() }
@@ -302,6 +304,10 @@ mod tests {
     let raw = [m(1), p("A"), fig("p1-1.png", None), m(2), p("B")];
     let out = sane_figures(&raw, vec![m(1), p("A"), fig("made-up.png", None), m(2), p("B")]);
     assert_eq!(out, [m(1), p("A"), fig("p1-1.png", None), m(2), p("B")]);
+    // A figure the LLM kept gets its width back from the source.
+    let sized = b(Block::Figure { image: "p1-1.png".into(), caption: Some("A dot.".into()), width: Some(0.05) });
+    let raw = [m(1), b(Block::Figure { image: "p1-1.png".into(), caption: None, width: Some(0.05) })];
+    assert_eq!(sane_figures(&raw, vec![m(1), fig("p1-1.png", Some("A dot."))]), [m(1), sized]);
   }
 
   #[test]

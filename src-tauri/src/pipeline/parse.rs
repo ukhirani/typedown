@@ -50,7 +50,7 @@ pub fn parse(path: &Path) -> Result<Book, String> {
     .iter()
     .enumerate()
     .zip(&scanned)
-    .map(|((i, page), &scan)| if scan { Vec::new() } else { page_nodes(&page, i + 1, &mut images) })
+    .map(|((i, page), &scan)| if scan { Vec::new() } else { page_nodes(&doc, &page, i + 1, &mut images) })
     .collect();
   resolve_hyphens(&mut pages);
 
@@ -94,14 +94,14 @@ pub fn parse(path: &Path) -> Result<Book, String> {
 
 /// A page's paragraphs, with a Figure block for each embedded image placed before the first
 /// paragraph that starts below it. Image bytes go to `images` as `p<page>-<n>.png`.
-fn page_nodes(page: &PdfPage, page_no: usize, images: &mut Vec<(String, Vec<u8>)>) -> Vec<Node> {
-  let mut figures: Vec<(f32, Node)> = page_images(page)
+fn page_nodes(doc: &PdfDocument, page: &PdfPage, page_no: usize, images: &mut Vec<(String, Vec<u8>)>) -> Vec<Node> {
+  let mut figures: Vec<(f32, Node)> = page_images(doc, page)
     .into_iter()
     .enumerate()
-    .map(|(n, (top, png))| {
+    .map(|(n, (top, width, png))| {
       let name = format!("p{page_no}-{}.png", n + 1);
       images.push((name.clone(), png));
-      (top, Node::Block { block: Block::Figure { image: name, caption: None } })
+      (top, Node::Block { block: Block::Figure { image: name, caption: None, width: Some(width) } })
     })
     .collect();
   figures.sort_by(|a, b| b.0.total_cmp(&a.0));

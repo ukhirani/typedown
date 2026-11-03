@@ -103,7 +103,8 @@ fn embedded_images_become_figures_and_cleanup_tags_blocks() {
     &[page_with_image(vec![vec!["Intro text."], vec!["Figure 1. A dot."], vec!["Name Age"], vec!["Ann 30"], vec!["After the table."]], 1)],
     &[],
   );
-  let figure = |caption: Option<&str>| Node::Block { block: Block::Figure { image: "p1-1.png".into(), caption: caption.map(Into::into) } };
+  // The image is wider than this page's short lines, so it spans the column.
+  let figure = |caption: Option<&str>| Node::Block { block: Block::Figure { image: "p1-1.png".into(), caption: caption.map(Into::into), width: Some(1.0) } };
   let table = Node::Block { block: Block::Table { markdown: "| Name | Age |\n|---|---|\n| Ann | 30 |".into() } };
   let llm = Fake::new(Ok(vec![
     Node::PageMarker { page: 1 },
@@ -126,6 +127,18 @@ fn embedded_images_become_figures_and_cleanup_tags_blocks() {
   assert!(!ch.rough, "{:?}", ch.rough_reason);
   assert!(ch.nodes.contains(&figure(Some("Figure 1. A dot."))) && ch.nodes.contains(&table));
   assert_eq!(paragraphs(&ch.nodes), ["Intro text.", "After the table."]);
+}
+
+#[test]
+fn figures_keep_their_width_on_the_page() {
+  let pdf = build_pdf("width", None, &[page_with_image(vec![vec!["A line of prose long enough to set the width of the text column."], vec!["After."]], 1)], &[]);
+  let book = pipeline::parse_book(&pdf).unwrap();
+  let width = book.chapters[0].raw_nodes.iter().find_map(|n| match n {
+    Node::Block { block: Block::Figure { width, .. } } => *width,
+    _ => None,
+  });
+  // A 100pt image beside a column of about 350pt.
+  assert!(width.is_some_and(|w| (0.2..0.4).contains(&w)), "{width:?}");
 }
 
 fn paragraphs(nodes: &[Node]) -> Vec<String> {

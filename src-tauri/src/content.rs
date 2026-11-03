@@ -69,7 +69,13 @@ pub enum Node {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Block {
-  Figure { image: String, caption: Option<String> },
+  /// `width`: the image's width on the page as a share of the text column, so it keeps its size.
+  Figure {
+    image: String,
+    caption: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    width: Option<f32>,
+  },
   Table { markdown: String },
   Code { text: String },
   Equation { latex: String },

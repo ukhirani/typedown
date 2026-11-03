@@ -47,7 +47,7 @@ export function BlockView({ block, bookId }: { block: Block; bookId: number }) {
     case 'figure':
       return (
         <figure className="block figure">
-          <FigureImage bookId={bookId} image={block.image} />
+          <FigureImage bookId={bookId} image={block.image} width={block.width} />
           {block.caption && <figcaption>{block.caption}</figcaption>}
         </figure>
       )
@@ -71,8 +71,9 @@ export function BlockView({ block, bookId }: { block: Block; bookId: number }) {
 
 let dataDir: Promise<string> | undefined
 
-/** Images live in `<app data>/images/<book id>/`, served over Tauri's asset protocol. */
-function FigureImage({ bookId, image }: { bookId: number; image: string }) {
+/** Images live in `<app data>/images/<book id>/`, served over Tauri's asset protocol. `width` is
+ * the image's share of the text column on the page; books imported before it fill the column. */
+function FigureImage({ bookId, image, width }: { bookId: number; image: string; width?: number }) {
   const [src, setSrc] = useState<string>()
   useEffect(() => {
     let live = true
@@ -83,7 +84,7 @@ function FigureImage({ bookId, image }: { bookId: number; image: string }) {
       .catch(() => {})
     return () => void (live = false)
   }, [bookId, image])
-  return src ? <img src={src} alt="" /> : null
+  return src ? <img src={src} alt="" style={width ? { width: `${width * 100}%` } : undefined} /> : null
 }
 
 /** Splits a markdown pipe-table row into cells. */
