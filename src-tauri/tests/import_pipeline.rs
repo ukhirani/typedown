@@ -70,7 +70,7 @@ fn cleanup_removes_headers_and_page_numbers_and_rejoins_hyphens() {
   // Cleanup ran once for the chapter, on its parsed source with page breaks marked.
   let seen = llm.seen.lock().unwrap();
   assert_eq!(seen.len(), 1);
-  assert!(seen[0].contains("[page 2]") && seen[0].contains("won- derful"));
+  assert!(seen[0].contains("[page 2]") && seen[0].contains("wonderful"));
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn rewording_cleanup_gives_a_rough_chapter_with_raw_text() {
   let ch = &book.chapters[0];
   assert!(ch.rough && ch.rough_reason.is_some());
   assert_eq!(ch.nodes, ch.raw_nodes);
-  assert!(paragraphs(&ch.nodes).contains(&"It was a won- derful day, and the long-".to_string()));
+  assert!(paragraphs(&ch.nodes).contains(&"It was a wonderful day, and the long-".to_string()));
 }
 
 #[test]

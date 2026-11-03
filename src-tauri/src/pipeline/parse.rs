@@ -45,13 +45,14 @@ pub fn parse(path: &Path) -> Result<Book, String> {
   // Pages without a usable text layer get no nodes here; [super::clean] OCRs them.
   let scanned: Vec<bool> = doc.pages().iter().map(|page| needs_ocr(&page)).collect();
   let mut images = Vec::new();
-  let pages: Vec<Vec<Node>> = doc
+  let mut pages: Vec<Vec<Node>> = doc
     .pages()
     .iter()
     .enumerate()
     .zip(&scanned)
     .map(|((i, page), &scan)| if scan { Vec::new() } else { page_nodes(&page, i + 1, &mut images) })
     .collect();
+  resolve_hyphens(&mut pages);
 
   // Top-level outline entries become chapters: (title, first page index).
   let mut starts: Vec<(String, usize)> = Vec::new();
@@ -131,50 +132,113 @@ pub fn render_page(doc: &PdfDocument, page: u32) -> Result<Vec<u8>, String> {
   Ok(jpeg.into_inner())
 }
 
-/// Groups a page's text segments into lines, then lines into paragraphs by vertical gap.
+/// PDFium marks every line-end hyphen as U+0002, whether it splits a word ("frequen-cies") or
+/// sits in a compound ("plug-ins"). Keeps the hyphen when the book spells that word with one
+/// elsewhere, otherwise joins the halves. A mark ending a paragraph (the word goes on over a
+/// page break) stays a hyphen.
+fn resolve_hyphens(pages: &mut [Vec<Node>]) {
+  let key = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+  let mut compounds = std::collections::HashSet::new();
+  for node in pages.iter().flatten() {
+    if let Node::Paragraph { text } = node {
+      compounds.extend(text.split_whitespace().filter(|w| w.contains('-')).map(key));
+    }
+  }
+  for node in pages.iter_mut().flatten() {
+    let Node::Paragraph { text } = node else { continue };
+    if !text.contains('\u{2}') {
+      continue;
+    }
+    let words: Vec<String> = text
+      .split(' ')
+      .map(|w| {
+        let hyphenated = w.replace('\u{2}', "-");
+        if w.ends_with('\u{2}') || compounds.contains(&key(&hyphenated)) { hyphenated } else { w.replace('\u{2}', "") }
+      })
+      .collect();
+    *text = words.join(" ");
+  }
+}
+
+struct Line {
+  baseline: f32,
+  top: f32,
+  bottom: f32,
+  right: f32,
+  text: String,
+}
+
+impl Line {
+  /// A glyph belongs to this line when it sits on about the same baseline: boxes alone mislead,
+  /// since a comma hangs below the line and a period is tiny. A superscript is raised less than
+  /// half the line's height.
+  fn holds(&self, baseline: f32, top: f32, bottom: f32) -> bool {
+    (baseline - self.baseline).abs() < 0.5 * (self.top - self.bottom).max(top - bottom)
+  }
+}
+
+/// Groups a page's glyphs into lines, then lines into paragraphs by vertical gap.
 /// Each paragraph comes with the top of its first line.
 fn page_paragraphs(page: &PdfPage) -> Vec<(f32, String)> {
   let Ok(text) = page.text() else { return Vec::new() };
 
-  // (top, bottom, text) per line, top-down.
-  let mut lines: Vec<(f32, f32, String)> = Vec::new();
-  for seg in text.segments().iter() {
-    let b = seg.bounds();
-    let (top, bottom) = (b.top().value, b.bottom().value);
-    // PDFium reports a line-end hyphen as U+0002.
-    let s = seg.text().replace('\u{2}', "-");
-    let s = s.trim();
-    if s.is_empty() {
-      continue;
-    }
-    match lines.last_mut() {
-      Some(line) if (line.0 + line.1) / 2.0 <= top && (line.0 + line.1) / 2.0 >= bottom => {
-        line.2.push(' ');
-        line.2.push_str(s);
+  // Glyph by glyph, not by PDFium's segments: a segment's text is whatever falls inside its
+  // box, so kerned neighbours bleed in ("Th Th e"), and a font change splits a word into two
+  // segments ("pap er"). PDFium already gives word spaces as characters; only a bare gap wider
+  // than the line is tall (a tab stop) adds one.
+  let mut lines: Vec<Line> = Vec::new();
+  for c in text.chars().iter() {
+    let Some(ch) = c.unicode_char() else { continue };
+    let bounds = c.tight_bounds().ok().filter(|b| b.top() > b.bottom());
+    let (Some(b), false) = (bounds, ch.is_whitespace()) else {
+      // Spaces, line breaks and the U+0002 hyphen mark have no useful box.
+      if let Some(line) = lines.last_mut() {
+        let ch = if ch.is_whitespace() { ' ' } else { ch };
+        if !(ch == ' ' && line.text.ends_with(' ')) {
+          line.text.push(ch);
+        }
       }
-      _ => lines.push((top, bottom, s.to_string())),
+      continue;
+    };
+    let (top, bottom, left, right) = (b.top().value, b.bottom().value, b.left().value, b.right().value);
+    let baseline = c.origin_y().map_or(bottom, |y| y.value);
+    match lines.last_mut() {
+      Some(line) if line.holds(baseline, top, bottom) => {
+        if left - line.right > line.top - line.bottom && !line.text.ends_with(' ') {
+          line.text.push(' ');
+        }
+        line.text.push(ch);
+        line.top = line.top.max(top);
+        line.bottom = line.bottom.min(bottom);
+        line.right = right;
+      }
+      _ => lines.push(Line { baseline, top, bottom, right, text: ch.to_string() }),
     }
   }
   if lines.is_empty() {
     return Vec::new();
   }
 
-  let mut heights: Vec<f32> = lines.iter().map(|l| l.0 - l.1).collect();
+  let mut heights: Vec<f32> = lines.iter().map(|l| l.top - l.bottom).collect();
   heights.sort_by(|a, b| a.total_cmp(b));
   let line_height = heights[heights.len() / 2].max(1.0);
 
   let mut paragraphs: Vec<(f32, String)> = Vec::new();
   let mut prev_bottom: Option<f32> = None;
-  for (top, bottom, s) in lines {
-    let new_para = prev_bottom.is_none_or(|pb| pb - top > line_height * 0.8);
+  for line in lines {
+    let s = line.text.trim();
+    let new_para = prev_bottom.is_none_or(|pb| pb - line.top > line_height * 0.8);
     if new_para {
-      paragraphs.push((top, s));
+      paragraphs.push((line.top, s.to_string()));
     } else {
       let p = &mut paragraphs.last_mut().unwrap().1;
-      p.push(' ');
-      p.push_str(&s);
+      // A line-end hyphen mark joins the next line directly; [resolve_hyphens] settles it.
+      if !p.ends_with('\u{2}') {
+        p.push(' ');
+      }
+      p.push_str(s);
     }
-    prev_bottom = Some(bottom);
+    prev_bottom = Some(line.bottom);
   }
   paragraphs
 }

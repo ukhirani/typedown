@@ -14,18 +14,24 @@ pub struct Page {
   pub image_before: Option<usize>,
   /// An image-only page, like a scan: no text layer.
   pub scanned: bool,
+  /// Text operations drawn after the paragraphs, for layouts down to the glyph.
+  pub ops: Vec<Operation>,
 }
 
 pub fn page(paragraphs: Vec<Vec<&'static str>>) -> Page {
-  Page { paragraphs, image_before: None, scanned: false }
+  Page { paragraphs, image_before: None, scanned: false, ops: vec![] }
 }
 
 pub fn page_with_image(paragraphs: Vec<Vec<&'static str>>, image_before: usize) -> Page {
-  Page { paragraphs, image_before: Some(image_before), scanned: false }
+  Page { paragraphs, image_before: Some(image_before), scanned: false, ops: vec![] }
+}
+
+pub fn page_with_ops(ops: Vec<Operation>) -> Page {
+  Page { paragraphs: vec![], image_before: None, scanned: false, ops }
 }
 
 pub fn scanned_page() -> Page {
-  Page { paragraphs: vec![], image_before: None, scanned: true }
+  Page { paragraphs: vec![], image_before: None, scanned: true, ops: vec![] }
 }
 
 /// Writes a PDF with the given pages and outline (title, page index) to a temp file.
@@ -76,6 +82,7 @@ pub fn build_pdf(name: &str, title: Option<&str>, pages: &[Page], outline: &[(&s
       }
       y -= 14.0; // blank line between paragraphs
     }
+    ops.extend(p.ops.iter().cloned());
     ops.push(Operation::new("ET", vec![]));
     let content_id = doc.add_object(Stream::new(dictionary! {}, Content { operations: ops }.encode().unwrap()));
     let page_id = doc.add_object(dictionary! {
