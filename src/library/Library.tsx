@@ -5,6 +5,8 @@ import { ask, open } from '@tauri-apps/plugin-dialog'
 import { api, type BookProgress } from '../api'
 import type { BookSummary } from '../content'
 import { useSettings } from '../settings/settings'
+import { ArrowRight, History, LoaderCircle, Plus, Settings2, Trash2 } from 'lucide-react'
+import { PageHeader } from '../ui/controls'
 import { bookCounts, inBookProgress, loadBookProgress, progressApi, ratio, type ContinueTarget, type Counts } from '../progress/progress'
 
 /** Book progress per book; books with never-counted chapters are counted once via the engine. */
@@ -56,34 +58,50 @@ export function Library({ onOpen, onSettings, onHistory, onContinue }: { onOpen:
 
   return (
     <main className="page">
-      <header className="bar">
-        <h1>Library</h1>
-        <span className="actions">
-          <button className="link muted" onClick={onHistory}>History</button>
-          <button className="link muted" onClick={onSettings}>Settings</button>
-          <button onClick={importBook} disabled={busy}>{busy ? 'Importing…' : 'Import PDF'}</button>
-        </span>
-      </header>
+      <PageHeader title="Library">
+        <button type="button" className="btn btn-ghost" onClick={onHistory}><History className="icon" /> History</button>
+        <button type="button" className="btn btn-ghost" onClick={onSettings}><Settings2 className="icon" /> Settings</button>
+        <button type="button" className="btn btn-primary" onClick={importBook} disabled={busy}>
+          {busy ? <LoaderCircle className="icon spin" /> : <Plus className="icon" />} {busy ? 'Importing' : 'Import PDF'}
+        </button>
+      </PageHeader>
       {resume && (
-        <button className="continue" onClick={() => onContinue(resume)}>
-          Continue <em>{resume.bookTitle}</em>, {resume.chapterTitle}
+        <button type="button" className="continue" onClick={() => onContinue(resume)}>
+          <span className="continue-text">
+            <span className="continue-label">Continue reading</span>
+            <span className="continue-book">{resume.bookTitle}</span>
+            <span className="continue-chapter">{resume.chapterTitle}</span>
+          </span>
+          <span className="continue-go"><ArrowRight className="icon" /></span>
         </button>
       )}
-      {error && <p className="error">{error}</p>}
-      {books.length === 0 && !busy && <p className="muted">No books yet. Import a PDF to begin.</p>}
+      {error && <p className="notice">{error}</p>}
+      {books.length === 0 && !busy && (
+        <div className="empty">
+          <h2 className="empty-title">Your shelf is empty</h2>
+          <p>Import a PDF with a text layer, and type your way through it.</p>
+          <button type="button" className="btn btn-primary" onClick={importBook}><Plus className="icon" /> Import PDF</button>
+        </div>
+      )}
       <ul className="shelf">
         {books.map((b) => {
           const p = progress.get(b.id)
+          const pct = p && p.total > 0 ? ratio(p) * 100 : 0
           return (
             <li key={b.id} className="book">
-              <button className="cover" onClick={() => onOpen(b)} title={b.title}>
+              <button type="button" className="cover" onClick={() => onOpen(b)} title={b.title}>
                 {coverDir && <Cover src={convertFileSrc(`${coverDir}${sep()}${b.id}.jpg`)} title={b.title} />}
               </button>
-              <div className="book-progress" aria-label="Book progress">
-                <span style={{ width: `${p && p.total > 0 ? ratio(p) * 100 : 0}%` }} />
+              <button type="button" className="book-remove" onClick={() => remove(b)} aria-label={`Remove ${b.title}`} title="Remove book">
+                <Trash2 className="icon" />
+              </button>
+              <div className="book-meta">
+                <span className="book-title">{b.title}</span>
+                <div className="book-progress-row">
+                  <div className="book-progress" aria-label="Book progress"><span style={{ width: `${pct}%` }} /></div>
+                  <span className="book-percent">{Math.floor(pct)}%</span>
+                </div>
               </div>
-              <span className="book-title">{b.title}</span>
-              <button className="link muted book-remove" onClick={() => remove(b)}>Remove</button>
             </li>
           )
         })}

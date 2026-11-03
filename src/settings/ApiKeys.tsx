@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
+import { ScanText, Sparkles } from 'lucide-react'
 import { api, type ApiKeyStatus } from '../api'
+import { Group } from '../ui/controls'
 
 type Service = keyof ApiKeyStatus
 
-const SERVICES: { service: Service; label: string; missing: string }[] = [
-  { service: 'gemini', label: 'Gemini', missing: 'No Gemini key. Without one, chapters are imported rough (raw text, no cleanup).' },
-  { service: 'mistral', label: 'Mistral', missing: 'No Mistral key. Without one, chapters with scanned pages are imported rough.' },
-]
+const SERVICES = [
+  { service: 'gemini', label: 'Gemini', icon: <Sparkles className="icon" />, use: 'Cleans up every chapter. Without it, chapters import rough.' },
+  { service: 'mistral', label: 'Mistral', icon: <ScanText className="icon" />, use: 'Reads scanned pages. Without it, chapters with scans import rough.' },
+] as const
 
-/** Gemini (Cleanup) and Mistral (OCR) API key fields. Keys go to the OS keychain and are never read back. */
+/** Gemini (Cleanup) and Mistral (OCR) API keys. Keys go to the OS keychain and are never read back. */
 export function ApiKeys() {
   const [status, setStatus] = useState<ApiKeyStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -22,33 +24,54 @@ export function ApiKeys() {
       await refresh()
       return true
     } catch (e) {
-      setError(String(e))
+      setError(`Couldn't save the key: ${e}`)
       return false
     }
   }
 
   return (
-    <section className="api-keys">
-      <h2>API keys</h2>
+    <Group title="API keys" note="Keys are kept in Windows Credential Manager, never in a file.">
       {SERVICES.map((s) => (
-        <KeyField key={s.service} {...s} saved={status?.[s.service]} onSave={(v) => save(s.service, v)} />
+        <KeyRow key={s.service} {...s} saved={status?.[s.service]} onSave={(v) => save(s.service, v)} />
       ))}
-      {error && <p className="error">{error}</p>}
-    </section>
+      {error && <p className="keys-error">{error}</p>}
+    </Group>
   )
 }
 
-function KeyField({ service, label, missing, saved, onSave }: { service: Service; label: string; missing: string; saved?: boolean; onSave: (key: string) => Promise<boolean> }) {
+function KeyRow({ service, label, icon, use, saved, onSave }: { service: Service; label: string; icon: React.ReactNode; use: string; saved?: boolean; onSave: (key: string) => Promise<boolean> }) {
   const [key, setKey] = useState('')
+  const [editing, setEditing] = useState(false)
+  const showForm = saved === false || editing
   return (
-    <>
-      <form onSubmit={(e) => { e.preventDefault(); void onSave(key).then((ok) => ok && setKey('')) }}>
-        <label htmlFor={`${service}-key`}>{label}</label>
-        <input id={`${service}-key`} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={saved ? 'Saved. Enter a new key to replace it.' : `Paste your ${label} API key`} />
-        <button type="submit" disabled={!key.trim()}>Save</button>
-        {saved && <button type="button" className="link" onClick={() => void onSave('')}>Remove</button>}
-      </form>
-      {saved !== undefined && <p className="muted">{saved ? `${label} key saved in Windows Credential Manager.` : missing}</p>}
-    </>
+    <div className="row key-row">
+      <span className="row-icon">{icon}</span>
+      <label className="row-text" htmlFor={`${service}-key`}>
+        <span className="row-label">{label}</span>
+        <span className="row-hint">{use}</span>
+      </label>
+      <div className="row-control">
+        {saved !== undefined && <span className={'pill ' + (saved ? 'ok' : 'warn')}>{saved ? 'Saved' : 'Not set'}</span>}
+        {saved && !editing && (
+          <>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Replace</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void onSave('')}>Remove</button>
+          </>
+        )}
+      </div>
+      {showForm && (
+        <form
+          className="key-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void onSave(key).then((ok) => ok && (setKey(''), setEditing(false)))
+          }}
+        >
+          <input id={`${service}-key`} className="field" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder={`Paste your ${label} API key`} />
+          <button type="submit" className="btn btn-primary" disabled={!key.trim()}>Save key</button>
+          {editing && <button type="button" className="btn btn-ghost" onClick={() => (setEditing(false), setKey(''))}>Cancel</button>}
+        </form>
+      )}
+    </div>
   )
 }

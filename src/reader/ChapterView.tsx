@@ -4,6 +4,7 @@ import type { ChapterContent } from '../content'
 import { createChapterSession, type ChapterSession, type SavedState } from '../engine/typing'
 import { createSessionTracker, END_MS, type Keystroke, type SessionStats } from '../engine/session'
 import { sessionsApi } from '../history/history'
+import { ChevronLeft, RotateCcw } from 'lucide-react'
 import { useSettings } from '../settings/settings'
 import { bookCounts, inBookProgress, loadBookProgress, progressApi, ratio, resetChapter, saveSession, type Counts } from '../progress/progress'
 import { useFocusMode } from './focus'
@@ -91,13 +92,15 @@ export function ChapterView({ chapterId, onBack }: { chapterId: number; onBack: 
   return (
     <>
       <div className="progress-bars chrome" title={`Chapter ${pct(mine)} · Book ${pct(book)}`}>
-        <div className="progress-bar"><div style={{ width: pct(mine) }} /></div>
-        <div className="progress-bar book"><div style={{ width: pct(book) }} /></div>
+        <div className="progress-bar"><div style={{ transform: `scaleX(${ratio(mine)})` }} /></div>
+        <div className="progress-bar book"><div style={{ transform: `scaleX(${ratio(book)})` }} /></div>
       </div>
-      <button className="link back-floating chrome" onClick={onBack}>← Chapters</button>
-      <div className="reader-tools chrome">
-        {complete && <span className="muted">Complete</span>}
-        <button className="link" onClick={(e) => (e.currentTarget.blur(), reset())}>Reset chapter</button>
+      <div className="float-bar left chrome">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}><ChevronLeft className="icon" /> Chapters</button>
+      </div>
+      <div className="float-bar right chrome">
+        {complete && <span className="pill ok">Complete</span>}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={(e) => (e.currentTarget.blur(), reset())}><RotateCcw className="icon" /> Reset</button>
       </div>
       {/* Not chrome: live stats stay (faintly) visible while typing. */}
       {settings.liveStats && live && <div className="live-stats">{Math.round(live.wpm)} wpm · {Math.round(live.accuracy * 100)}%</div>}

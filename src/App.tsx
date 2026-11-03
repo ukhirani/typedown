@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
+import { Check, LoaderCircle } from 'lucide-react'
+import { PageHeader } from './ui/controls'
 import { api } from './api'
 import type { BookSummary, ChapterSummary } from './content'
 import { isComplete, loadBookProgress, ratio, type ChapterProgress } from './progress/progress'
@@ -7,7 +9,7 @@ import { Library } from './library/Library'
 import { ChapterView } from './reader/ChapterView'
 import { SettingsScreen } from './settings/SettingsScreen'
 import { HistoryView } from './history/HistoryView'
-import { RoughTag } from './RoughTag'
+import { RoughTag, SharedRoughNotices, sharedReasons } from './RoughTag'
 import { useLook } from './theme/theme'
 import './App.css'
 
@@ -41,23 +43,32 @@ function BookView({ book, onBack, onOpen }: { book: BookSummary; onBack: () => v
     return () => void off.then((f) => f())
   }, [book.id])
   useEffect(() => void loadBookProgress(book.id).then((rows) => setProgress(new Map(rows.map((p) => [p.chapterId, p])))), [book.id])
+  const shared = sharedReasons(chapters)
   return (
     <main className="page">
-      <header className="bar">
-        <button className="link" onClick={onBack}>← Library</button>
-        <h1>{book.title}</h1>
-      </header>
-      <ol className="list">
-        {chapters.map((c) => (
+      <PageHeader title={book.title} onBack={onBack} backLabel="Library" />
+      <SharedRoughNotices chapters={chapters} shared={shared} onRetried={refresh} />
+      <ol className="chapters">
+        {chapters.map((c, i) => (
           <li key={c.id}>
             {importing(c) ? (
-              <span className="muted" title="Still importing">{c.title} <span className="importing">{c.status === 'cleaning' ? 'importing…' : 'waiting to import'}</span></span>
+              <div className="chapter waiting" title="Still importing">
+                <span className="chapter-no">{i + 1}</span>
+                <span className="chapter-title">{c.title}</span>
+                <span className="pill plain">{c.status === 'cleaning' ? <><LoaderCircle className="icon spin" /> Importing</> : 'Waiting'}</span>
+              </div>
             ) : (
-              <button className="link" onClick={() => onOpen(c.id)}>{c.title}</button>
+              <button type="button" className="chapter" onClick={() => onOpen(c.id)}>
+                <span className="chapter-no">{i + 1}</span>
+                <span className="chapter-title">{c.title}</span>
+                <span className="chapter-side">
+                  {c.kind !== 'body' && <span className="pill plain">{c.kind === 'front' ? 'Front matter' : 'Back matter'}</span>}
+                  {c.rough && <span className="pill warn" title={c.roughReason ?? undefined}>Rough</span>}
+                  <ChapterMark p={progress.get(c.id)} />
+                </span>
+              </button>
             )}
-            {c.kind !== 'body' && <span className="muted matter-tag">{c.kind} matter</span>}
-            <ChapterMark p={progress.get(c.id)} />
-            <RoughTag chapter={c} onRetried={refresh} />
+            <RoughTag chapter={c} shared={shared} onRetried={refresh} />
           </li>
         ))}
       </ol>
@@ -70,5 +81,6 @@ const importing = (c: ChapterSummary) => c.status === 'pending' || c.status === 
 /** Subtle per-chapter Progress: a check when complete, a percentage once started. */
 function ChapterMark({ p }: { p?: ChapterProgress }) {
   if (!p || p.total === null || p.typed === 0) return null
-  return <span className="muted chapter-mark">{isComplete(p) ? '✓' : `${Math.floor(ratio({ typed: p.typed, total: p.total }) * 100)}%`}</span>
+  if (isComplete(p)) return <span className="chapter-done" aria-label="Complete"><Check className="icon" /></span>
+  return <span className="chapter-percent">{Math.floor(ratio({ typed: p.typed, total: p.total }) * 100)}%</span>
 }

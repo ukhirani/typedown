@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageHeader } from '../ui/controls'
 import { dayKey, sessionsApi, summarizeHistory, type History } from './history'
 
 const CHART_DAYS = 30
@@ -21,46 +22,49 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
 
   return (
     <main className="page history">
-      <header className="bar">
-        <button className="link" onClick={onBack}>← Library</button>
-        <h1>History</h1>
-      </header>
-      {error && <p className="error">{error}</p>}
+      <PageHeader title="History" onBack={onBack} backLabel="Library" />
+      {error && <p className="notice">{error}</p>}
       {history && (
         <>
-          <p className="streak">
-            <strong>{history.streak}</strong> day{history.streak === 1 ? '' : 's'} streak
-          </p>
-          <section>
-            <h2>Last {CHART_DAYS} days</h2>
-            <div className="day-chart" role="img" aria-label="Minutes typed per day">
-              {chart.map((d) => (
-                <div key={d.day} title={`${d.day}: ${minutes(d.ms)}`} style={{ height: `${(d.ms / max) * 100}%` }} />
-              ))}
+          <div className="history-top">
+            <div className="streak">
+              <strong>{history.streak}</strong>
+              <span>day{history.streak === 1 ? '' : 's'} in a row</span>
             </div>
-          </section>
+            <div className="day-chart-wrap">
+              <span className="day-chart-label">Last {CHART_DAYS} days</span>
+              <div className="day-chart" role="img" aria-label="Minutes typed per day">
+                {chart.map((d) => (
+                  <div key={d.day} className={d.ms > 0 ? 'on' : undefined} title={`${d.day}: ${minutes(d.ms)}`} style={{ height: `${Math.max(4, (d.ms / max) * 100)}%` }} />
+                ))}
+              </div>
+            </div>
+          </div>
           {history.days.length === 0 ? (
-            <p className="muted">No sessions yet. Open a chapter and start typing.</p>
+            <div className="empty">
+              <h2 className="empty-title">Nothing typed yet</h2>
+              <p>Open a chapter and start typing. Every sitting shows up here.</p>
+            </div>
           ) : (
             <>
               <section>
                 <h2>Books</h2>
-                <ul className="list">
+                <ul className="stat-list">
                   {history.books.map((b) => (
                     <li key={b.bookId}>
-                      {b.bookTitle ?? <span className="muted">Removed book</span>}
-                      <span className="muted"> · {minutes(b.activeMs)} · {b.chars.toLocaleString()} chars · {Math.round(b.wpm)} wpm</span>
+                      <span className="stat-name">{b.bookTitle ?? <span className="muted">Removed book</span>}</span>
+                      <Nums ms={b.activeMs} chars={b.chars} wpm={b.wpm} />
                     </li>
                   ))}
                 </ul>
               </section>
               <section>
                 <h2>Days</h2>
-                <ul className="list">
+                <ul className="stat-list">
                   {history.days.map((d) => (
                     <li key={d.day}>
-                      {d.day}
-                      <span className="muted"> · {minutes(d.activeMs)} · {d.chars.toLocaleString()} chars · {Math.round(d.wpm)} wpm</span>
+                      <span className="stat-name">{d.day}</span>
+                      <Nums ms={d.activeMs} chars={d.chars} wpm={d.wpm} />
                     </li>
                   ))}
                 </ul>
@@ -70,6 +74,16 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
         </>
       )}
     </main>
+  )
+}
+
+function Nums({ ms, chars, wpm }: { ms: number; chars: number; wpm: number }) {
+  return (
+    <span className="stat-nums">
+      <span>{minutes(ms)}</span>
+      <span>{chars.toLocaleString()} chars</span>
+      <span>{Math.round(wpm)} wpm</span>
+    </span>
   )
 }
 

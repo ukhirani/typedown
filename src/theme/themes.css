@@ -23,6 +23,28 @@
   --card-bg: #3b4252; --card-fg: #e5e9f0; color-scheme: dark;
 }
 
+/* Interface tokens, derived from each theme's ink and paper so every theme gets them for free. */
+:root {
+  --ui-font: 'Google Sans', system-ui, 'Segoe UI', sans-serif;
+  --surface: color-mix(in srgb, var(--fg) 4.5%, var(--bg));
+  --surface-high: color-mix(in srgb, var(--fg) 9%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 11%, transparent);
+  --ink-soft: color-mix(in srgb, var(--fg) 66%, var(--bg));
+  --ink-faint: color-mix(in srgb, var(--fg) 45%, var(--bg));
+  --hover: color-mix(in srgb, var(--fg) 6%, transparent);
+  --press: color-mix(in srgb, var(--fg) 10%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 10px 30px -8px rgb(0 0 0 / 0.16);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --r-sm: 8px;
+  --r: 12px;
+  --r-lg: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.55); }
+}
+[data-theme='night'], [data-theme='nord'] { --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.55); }
+
 /* Reading fonts, used by the book text only. */
 :root, [data-font='serif'] { --reading-font: Charter, 'Iowan Old Style', Georgia, 'Times New Roman', serif; }
 [data-font='sans'] { --reading-font: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; }

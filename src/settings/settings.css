@@ -1,0 +1,47 @@
+.settings { max-width: 40rem; }
+
+/* Look: theme and reading-font pickers drawn in their own colours and faces. */
+.look-block { display: grid; gap: 12px; padding: 18px; }
+.look-block + .look-block, .look-block + .row { border-top: 1px solid var(--line); }
+
+.themes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.theme-choice, .font-choice {
+  display: grid; justify-items: center; gap: 8px; padding: 8px 6px 10px; border-radius: var(--r);
+  font-size: 12.5px; font-weight: 500; color: var(--ink-soft);
+  transition: background-color 150ms, color 150ms;
+}
+.theme-choice:hover, .font-choice:hover { background: var(--hover); color: var(--fg); }
+.theme-choice[aria-checked='true'], .font-choice[aria-checked='true'] { color: var(--fg); }
+
+.swatch {
+  display: flex; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden;
+  box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 0.08);
+  transition: box-shadow 200ms var(--ease), transform 200ms var(--ease);
+}
+.theme-choice:hover .swatch { transform: translateY(-1px); }
+.theme-choice[aria-checked='true'] .swatch { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
+.swatch-page { flex: 1; position: relative; display: grid; align-content: center; gap: 4px; padding: 0 16%; background: var(--bg); }
+.swatch-page .ln { display: block; height: 3px; border-radius: 2px; background: var(--fg); }
+.swatch-page .ln.short { width: 60%; }
+.swatch-page .ln.ghost { background: var(--ghost); width: 85%; }
+.swatch-page .caret-mark { position: absolute; left: 16%; bottom: 26%; width: 1.5px; height: 9px; background: var(--accent); }
+.swatch.split .swatch-page { padding: 0 12%; }
+.swatch.split .swatch-page .caret-mark { left: 12%; }
+
+.fonts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.font-choice { grid-template-columns: auto 1fr; justify-items: start; align-items: center; gap: 12px; padding: 10px 14px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.font-choice[aria-checked='true'] { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.font-sample { font-family: var(--reading-font); font-size: 22px; line-height: 1; color: var(--fg); }
+
+.reader-text.look-preview { margin: 4px 0 0; padding: 14px 16px; border-radius: var(--r); background: var(--bg); font-size: 1.15rem; line-height: 1.6; }
+.look-preview .caret { box-shadow: inset 2px 0 0 var(--accent); }
+
+/* Typing-sound options, tucked under their switch. */
+.row.sub-row { padding-left: 64px; padding-right: 70px; min-height: 52px; justify-content: space-between; border-top: 0; padding-top: 0; transition: opacity 200ms; }
+.row.sub-row.off { opacity: 0.4; pointer-events: none; }
+
+/* API keys */
+.key-row { flex-wrap: wrap; }
+.key-form { display: flex; gap: 8px; width: 100%; padding-left: 46px; }
+.key-form .field { flex: 1; min-width: 0; }
+.keys-error { margin: 6px 4px 0; font-size: 12.5px; color: var(--error); }
